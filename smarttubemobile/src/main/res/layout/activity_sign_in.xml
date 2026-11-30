@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pantalla móvil de inicio de sesión de un toque (equivale a SignInFragment de TV, sin Leanback) -->
+<ScrollView
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:padding="@dimen/spacing_large">
+
+        <TextView
+            android:id="@+id/signin_title"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:text="@string/mobile_signin_title"
+            android:textAppearance="@style/TextAppearance.Mobile.Headline" />
+
+        <TextView
+            android:id="@+id/signin_instructions"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/spacing_medium"
+            android:gravity="center"
+            android:text="@string/mobile_signin_instructions"
+            android:textAppearance="@style/TextAppearance.Mobile.Body" />
+
+        <!-- Estado normal: botón único (deshabilitado hasta que llega el código) y ayuda plegada -->
+        <LinearLayout
+            android:id="@+id/signin_main"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/spacing_large"
+            android:gravity="center_horizontal"
+            android:orientation="vertical">
+
+            <Button
+                android:id="@+id/signin_start"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:enabled="false"
+                android:minHeight="64dp"
+                android:text="@string/mobile_signin_start"
+                android:textSize="18sp" />
+
+            <!-- Visible hasta que llega el código -->
+            <LinearLayout
+                android:id="@+id/signin_loading"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/spacing_medium"
+                android:gravity="center"
+                android:orientation="horizontal">
+
+                <ProgressBar
+                    android:layout_width="24dp"
+                    android:layout_height="24dp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/spacing_small"
+                    android:text="@string/mobile_signin_loading"
+                    android:textAppearance="@style/TextAppearance.Mobile.Caption" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/signin_help_toggle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/spacing_large"
+                android:gravity="center"
+                android:minHeight="@dimen/touch_target_min"
+                android:padding="@dimen/spacing_small"
+                android:text="@string/mobile_signin_help_show"
+                android:textColor="@color/mobile_primary"
+                android:textSize="14sp"
+                android:visibility="gone" />
+
+            <LinearLayout
+                android:id="@+id/signin_help"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_horizontal"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:text="@string/mobile_signin_help_text"
+                    android:textAppearance="@style/TextAppearance.Mobile.Caption" />
+
+                <TextView
+                    android:id="@+id/signin_url"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/spacing_small"
+                    android:gravity="center"
+                    android:textColor="@color/mobile_primary"
+                    android:textIsSelectable="true"
+                    android:textSize="18sp" />
+
+                <TextView
+                    android:id="@+id/signin_code"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/spacing_medium"
+                    android:gravity="center"
+                    android:letterSpacing="0.08"
+                    android:textColor="@color/mobile_on_background"
+                    android:textIsSelectable="true"
+                    android:textSize="40sp"
+                    android:textStyle="bold"
+                    android:typeface="monospace" />
+
+                <Button
+                    android:id="@+id/signin_copy_code"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/spacing_medium"
+                    android:minHeight="@dimen/touch_target_min"
+                    android:text="@string/mobile_signin_copy_code" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Estado de error: mensaje simple y Reintentar -->
+        <LinearLayout
+            android:id="@+id/signin_error"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/spacing_large"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/signin_error_text"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:textAppearance="@style/TextAppearance.Mobile.Body" />
+
+            <Button
+                android:id="@+id/signin_retry"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/spacing_medium"
+                android:minHeight="64dp"
+                android:text="@string/mobile_signin_retry"
+                android:textSize="18sp" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

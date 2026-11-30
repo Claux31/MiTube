@@ -1,0 +1,74 @@
+package com.liskovsoft.smartyoutubetv2.mobile;
+
+import androidx.annotation.NonNull;
+import androidx.multidex.MultiDexApplication;
+import androidx.work.Configuration;
+
+import com.liskovsoft.smartyoutubetv2.common.app.views.AppDialogView;
+import com.liskovsoft.smartyoutubetv2.common.app.views.BrowseView;
+import com.liskovsoft.smartyoutubetv2.common.app.views.SignInView;
+import com.liskovsoft.smartyoutubetv2.common.app.views.SplashView;
+import com.liskovsoft.smartyoutubetv2.common.app.views.ViewManager;
+import com.liskovsoft.smartyoutubetv2.common.prefs.NetworkData;
+
+import org.conscrypt.Conscrypt;
+
+import java.security.Provider;
+import java.security.Security;
+
+/**
+ * Equivalente móvil de MainApplication (TV).<br/>
+ * Fase 1: solo el arranque base. El registro de pantallas en ViewManager se agrega en la Fase 2.
+ */
+public class MobileApplication extends MultiDexApplication implements Configuration.Provider {
+    static {
+        // Igual que TV: evita la limitación de ancho de banda de YouTube
+        System.setProperty("http.keepAlive", "false");
+    }
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+
+        // Igual que TV: Conscrypt se inicializa ANTES de leer preferencias
+        Provider conscryptProvider = null;
+        try {
+            conscryptProvider = Conscrypt.newProvider();
+        } catch (Throwable e) {
+            // UnsatisfiedLinkError
+        }
+
+        if (conscryptProvider != null && NetworkData.instance(this).isConscryptEnabled()) {
+            try {
+                Security.insertProviderAt(conscryptProvider, 1);
+            } catch (Throwable e) {
+                // UnsatisfiedLinkError
+            }
+        }
+
+        setupViewManager();
+    }
+
+    /**
+     * Inicio diferido de WorkManager (el inicializador automático se quita en el manifest).
+     */
+    @NonNull
+    @Override
+    public Configuration getWorkManagerConfiguration() {
+        return new Configuration.Builder().build();
+    }
+
+    /**
+     * Equivale a setupViewManager() de MainApplication (TV).<br/>
+     * Por ahora Splash, Browse, SignIn y AppDialog. Las demás pantallas se registran en fases posteriores.
+     */
+    private void setupViewManager() {
+        ViewManager viewManager = ViewManager.instance(this);
+
+        viewManager.setRoot(MainActivity.class);
+        viewManager.register(SplashView.class, StartActivity.class); // sin padre, es raíz
+        viewManager.register(BrowseView.class, MainActivity.class); // sin padre, es raíz
+        viewManager.register(SignInView.class, SignInActivity.class, MainActivity.class); // vuelve a la principal
+        viewManager.register(AppDialogView.class, MobileAppDialogActivity.class, MainActivity.class); // selector de cuentas y otros diálogos
+    }
+}

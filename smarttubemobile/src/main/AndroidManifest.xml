@@ -1,0 +1,134 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+          xmlns:tools="http://schemas.android.com/tools"
+          package="com.liskovsoft.smartyoutubetv2.mobile">
+
+    <!-- :common no declara INTERNET (lo hace el manifest de TV) -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Igual que TV: descubrimiento DIAL del Remote control -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Permisos de arranque y de TV que traen :common y :leanbackassistant; no se usan en el móvil -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" tools:node="remove" />
+    <uses-permission android:name="android.permission.QUICKBOOT_POWERON" tools:node="remove" />
+    <uses-permission android:name="com.android.providers.tv.permission.READ_EPG_DATA" tools:node="remove" />
+    <uses-permission android:name="com.android.providers.tv.permission.WRITE_EPG_DATA" tools:node="remove" />
+
+    <!-- Mismo override que TV: algunas librerías (exoplayer, tvprovider...) declaran un minSdk mayor -->
+    <uses-sdk tools:overrideLibrary="
+        androidx.browser,
+        androidx.annotation.experimental,
+        androidx.leanback.preference,
+        androidx.recommendation,
+        androidx.leanback,
+        androidx.tvprovider,
+        com.google.android.exoplayer2.ext.leanback,
+        com.google.android.exoplayer2.ext.vp9,
+        com.google.android.exoplayer2.testutil,
+        com.google.android.exoplayer2.ext.okhttp,
+        com.google.firebase.crashlytics,
+        com.google.firebase.iid" />
+
+    <!-- Visibilidad de paquetes (Android 11+): para encontrar un navegador con Custom Tabs -->
+    <queries>
+        <package android:name="com.android.chrome" />
+        <package android:name="com.chrome.beta" />
+        <intent>
+            <action android:name="android.support.customtabs.action.CustomTabsService" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+    </queries>
+
+    <!-- Móvil: pantalla táctil declarada, sin requisito leanback -->
+    <uses-feature
+        android:name="android.hardware.touchscreen"
+        android:required="true"
+        tools:node="replace" />
+    <uses-feature
+        android:name="android.software.leanback"
+        android:required="false"
+        tools:node="replace" />
+
+    <application
+        android:name=".MobileApplication"
+        android:label="@string/app_name"
+        android:icon="@android:drawable/sym_def_app_icon"
+        android:theme="@style/MobileTheme"
+        android:allowBackup="true"
+        android:usesCleartextTraffic="true"
+        android:hardwareAccelerated="true"
+        android:largeHeap="true"
+        tools:replace="android:theme,android:allowBackup"
+        tools:ignore="GoogleAppIndexingWarning,UnusedAttribute,DiscouragedApi">
+
+        <!-- WorkManager se inicia de forma diferida. Ver MobileApplication#getWorkManagerConfiguration -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                tools:node="remove" />
+        </provider>
+
+        <!-- Sin arranque automático: se quita el receptor de :common (BOOT_COMPLETED, SCREEN_ON, etc.) -->
+        <receiver
+            android:name="com.liskovsoft.smartyoutubetv2.common.misc.RemoteControlReceiver"
+            tools:node="remove" />
+
+        <!-- :leanbackassistant = integración con el inicio de Android TV (canales y búsqueda global). No aplica al móvil. -->
+        <!-- El proveedor además declara la autoridad fija "org.smarttube", que chocaría con la app de TV en el mismo equipo. -->
+        <receiver
+            android:name="com.liskovsoft.leanbackassistant.channels.UpdateChannelsReceiver"
+            tools:node="remove" />
+        <activity
+            android:name="com.liskovsoft.leanbackassistant.search.SearchableActivity"
+            tools:node="remove" />
+        <provider
+            android:name="com.liskovsoft.leanbackassistant.search.VideoContentProvider"
+            tools:node="remove" />
+
+        <!-- Pantalla provisional de la Fase 1. En la Fase 2 se reemplaza por la pantalla de arranque real. -->
+        <!-- singleInstance: igual que SplashActivity (TV), para que onNewIntent reutilice la Activity -->
+        <activity
+            android:name=".StartActivity"
+            android:exported="true"
+            android:launchMode="singleInstance"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|layoutDirection"
+            android:screenOrientation="unspecified">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Pantalla principal (raíz). Mismos atributos que BrowseActivity (TV) -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|layoutDirection"
+            android:screenOrientation="unspecified" />
+        <!-- Inicio de sesión. Padre: MainActivity (ver MobileApplication#setupViewManager) -->
+        <activity
+            android:name=".SignInActivity"
+            android:exported="false"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|layoutDirection"
+            android:screenOrientation="unspecified" />
+        <!-- Selector de cuentas y otros diálogos de opciones (AppDialogView). Padre: MainActivity -->
+        <activity
+            android:name=".MobileAppDialogActivity"
+            android:exported="false"
+            android:noHistory="true"
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:theme="@style/MobileDialogTheme"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|layoutDirection"
+            android:screenOrientation="unspecified" />
+    </application>
+</manifest>

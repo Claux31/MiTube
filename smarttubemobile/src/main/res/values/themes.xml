@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Tema móvil: claro/oscuro automático según el sistema, sin barra de acción -->
+    <style name="MobileTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/mobile_primary</item>
+        <item name="colorPrimaryDark">@color/mobile_primary_dark</item>
+        <item name="colorAccent">@color/mobile_accent</item>
+        <item name="android:windowBackground">@color/mobile_background</item>
+        <item name="android:textColorPrimary">@color/mobile_on_background</item>
+        <item name="android:textColorSecondary">@color/mobile_on_background_secondary</item>
+        <item name="android:fontFamily">sans-serif</item>
+    </style>
+
+    <!-- Diálogo de opciones (selector de cuentas, etc.): flotante, claro/oscuro automático -->
+    <style name="MobileDialogTheme" parent="Theme.AppCompat.DayNight.Dialog">
+        <item name="colorPrimary">@color/mobile_primary</item>
+        <item name="colorPrimaryDark">@color/mobile_primary_dark</item>
+        <item name="colorAccent">@color/mobile_accent</item>
+        <item name="android:fontFamily">sans-serif</item>
+    </style>
+
+    <!-- Tipografía móvil (sp) -->
+    <style name="TextAppearance.Mobile.Headline" parent="android:TextAppearance">
+        <item name="android:textSize">24sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/mobile_on_background</item>
+    </style>
+
+    <style name="TextAppearance.Mobile.Body" parent="android:TextAppearance">
+        <item name="android:textSize">16sp</item>
+        <item name="android:textColor">@color/mobile_on_background</item>
+    </style>
+
+    <style name="TextAppearance.Mobile.Caption" parent="android:TextAppearance">
+        <item name="android:textSize">12sp</item>
+        <item name="android:textColor">@color/mobile_on_background_secondary</item>
+    </style>
+</resources>

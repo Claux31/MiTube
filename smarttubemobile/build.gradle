@@ -1,0 +1,65 @@
+// Módulo móvil de SmartTube (solo UI). Reutiliza el módulo :common sin modificarlo.
+// Mismas propiedades/versiones que :smarttubetv (vienen de SharedModules/constants.gradle).
+apply from: gradle.ext.sharedModulesConstants
+
+apply plugin: 'com.android.application'
+
+android {
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    compileSdkVersion project.properties.compileSdkVersion
+    buildToolsVersion project.properties.buildToolsVersion
+
+    defaultConfig {
+        minSdkVersion project.properties.minSdkVersion
+        targetSdkVersion project.properties.targetSdkVersion
+        versionCode 1
+        versionName "0.1.0"
+
+        multiDexEnabled = true
+
+        // Un solo APK con las dos ABI de los equipos objetivo (A33 = arm64, A01/A03 pueden ser 32 bits)
+        ndk {
+            abiFilters 'armeabi-v7a', 'arm64-v8a'
+        }
+    }
+
+    // Mismo nombre de dimensión que :common, para que Gradle empareje los flavors
+    flavorDimensions "default"
+
+    productFlavors {
+        ststable {
+            // TV estable = org.smarttube.stable
+            applicationId "org.smarttube.stable.mobile"
+            targetSdkVersion project.properties.compileSdkVersion
+        }
+    }
+}
+
+dependencies {
+    // :common usa 'implementation', así que sus dependencias no se heredan al compilar:
+    // hay que declararlas aquí, igual que hace :smarttubetv (sin leanback ni chatkit).
+    implementation project(':common')
+    implementation project(':sharedutils')
+    implementation project(':mediaserviceinterfaces')
+    implementation project(':youtubeapi')
+    implementation project(':fragment-1.1.0')
+    // Fase 5: se agregarán exoplayer-library-ui, exoplayer-extension-mediasession y doubletapplayerview
+
+    implementation 'androidx.appcompat:appcompat:' + appCompatXVersion
+    implementation 'androidx.annotation:annotation:' + annotationXVersion
+    implementation 'androidx.multidex:multidex:' + multiDexVersion
+    implementation 'androidx.work:work-runtime:' + workVersion
+    implementation 'org.conscrypt:conscrypt-android:' + conscryptVersion
+
+    // Fase 2: listas táctiles de BrowseFragment. :common no lo expone (usa 'implementation').
+    implementation 'androidx.recyclerview:recyclerview:1.2.1'
+    // Inicio de sesión de un toque: Custom Tab parcial (bottom sheet). Requiere >= 1.5.0 (setInitialActivityHeightPx).
+    // :common trae la 1.3.0 por 'implementation'; aquí se sube sin tocar constants.gradle.
+    implementation 'androidx.browser:browser:1.8.0'
+    // Fase 2: miniaturas. Misma versión que :common (que lo declara con 'implementation' y no lo expone).
+    implementation 'com.github.bumptech.glide:glide:' + glideVersion
+}

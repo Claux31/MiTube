@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SmartTube Mobile</string>
+    <string name="start_subtitle">Módulo base (Fase 1)</string>
+    <string name="start_button">Probar toque</string>
+    <string name="start_button_tapped">Toques: %1$d</string>
+    <string name="start_info">App: %1$d x %2$d px, densidad %3$.2f (%4$.0f x %5$.0f dp)\nReal: %6$d x %7$d px, densidad %8$.2f\nID: %9$s</string>
+    <!-- Inicio de sesión (SignInActivity) -->
+    <string name="mobile_signin_title">Iniciar sesión</string>
+    <string name="mobile_signin_instructions">Toca el botón, elige tu cuenta de Google y confirma.</string>
+    <string name="mobile_signin_loading">Obteniendo código…</string>
+    <string name="mobile_signin_start">Iniciar sesión con Google</string>
+    <string name="mobile_signin_help_show">¿Problemas? Ver código</string>
+    <string name="mobile_signin_help_hide">Ocultar código</string>
+    <string name="mobile_signin_help_text">Entra en esta dirección desde otro dispositivo e ingresa el código:</string>
+    <string name="mobile_signin_retry">Reintentar</string>
+    <string name="mobile_signin_error_network">Se perdió la conexión a internet. Revisa el Wi‑Fi o los datos y toca Reintentar.</string>
+    <string name="mobile_signin_error_generic">No se pudo iniciar sesión. Toca Reintentar.</string>
+    <string name="mobile_dialog_close">Cerrar</string>
+    <string name="mobile_signin_copy_code">Copiar código</string>
+    <string name="mobile_signin_code_copied">Código copiado</string>
+    <string name="mobile_signin_clip_label">Código de inicio de sesión</string>
+</resources>

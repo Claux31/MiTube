@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="mobile_primary">#EF5350</color>
+    <color name="mobile_primary_dark">#B71C1C</color>
+    <color name="mobile_accent">#EF5350</color>
+    <color name="mobile_background">#0F0F0F</color>
+    <color name="mobile_on_background">#F1F1F1</color>
+    <color name="mobile_on_background_secondary">#AAAAAA</color>
+</resources>
