@@ -23,7 +23,6 @@ import androidx.browser.customtabs.CustomTabsIntent;
 import com.liskovsoft.sharedutils.mylogger.Log;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.SignInPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.views.SignInView;
-import com.liskovsoft.smartyoutubetv2.common.misc.MotherActivity;
 import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
 
 /**
@@ -33,7 +32,7 @@ import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
  * visible detrás y la app no pasa a segundo plano, así Samsung no le corta la red al sondeo del token.
  * El presenter sigue esperando a que el usuario confirme y llama a close() al terminar.
  */
-public class SignInActivity extends MotherActivity implements SignInView {
+public class SignInActivity extends MobileActivity implements SignInView {
     private static final String TAG = SignInActivity.class.getSimpleName();
     private static final String SHORT_URL = "https://yt.be/activate";
     private static final String ACTION_CUSTOM_TABS_CONNECTION = "android.support.customtabs.action.CustomTabsService";

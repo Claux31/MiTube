@@ -2,14 +2,13 @@ package com.liskovsoft.smartyoutubetv2.mobile;
 
 import android.os.Bundle;
 
-import com.liskovsoft.smartyoutubetv2.common.misc.MotherActivity;
 import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
 
 /**
  * Contenedor móvil de la pantalla principal. Equivale a BrowseActivity (TV).<br/>
  * El BrowseView lo implementa el BrowseFragment que contiene (igual que en TV).
  */
-public class MainActivity extends MotherActivity {
+public class MainActivity extends MobileActivity {
     // Debe ser un campo: ViewManager guarda los Runnable en un WeakHashSet
     private final Runnable mOnFinish = () -> Utils.forceFinishTheApp(this);
 

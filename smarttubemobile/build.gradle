@@ -47,7 +47,10 @@ dependencies {
     implementation project(':mediaserviceinterfaces')
     implementation project(':youtubeapi')
     implementation project(':fragment-1.1.0')
-    // Fase 5: se agregarán exoplayer-library-ui, exoplayer-extension-mediasession y doubletapplayerview
+    // Reproducción: :common usa 'implementation' para ExoPlayer y no lo expone. Mismos módulos que TV (sin leanback).
+    // Pendiente para fases siguientes: exoplayer-extension-mediasession y doubletapplayerview
+    implementation project(':exoplayer-library-core')
+    implementation project(':exoplayer-library-ui')
 
     implementation 'androidx.appcompat:appcompat:' + appCompatXVersion
     implementation 'androidx.annotation:annotation:' + annotationXVersion

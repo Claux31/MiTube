@@ -1,0 +1,604 @@
+package com.liskovsoft.smartyoutubetv2.mobile;
+
+import android.content.res.Configuration;
+import android.os.Build;
+import android.os.Bundle;
+import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.WindowManager;
+
+import com.google.android.exoplayer2.DefaultRenderersFactory;
+import com.google.android.exoplayer2.SimpleExoPlayer;
+import com.google.android.exoplayer2.trackselection.AdaptiveTrackSelection;
+import com.google.android.exoplayer2.trackselection.DefaultTrackSelector;
+import com.google.android.exoplayer2.ui.PlayerView;
+import com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo;
+import com.liskovsoft.sharedutils.mylogger.Log;
+import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
+import com.liskovsoft.smartyoutubetv2.common.app.models.data.VideoGroup;
+import com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.ChatReceiver;
+import com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.SeekBarSegment;
+import com.liskovsoft.smartyoutubetv2.common.app.presenters.PlaybackPresenter;
+import com.liskovsoft.smartyoutubetv2.common.app.views.PlaybackView;
+import com.liskovsoft.smartyoutubetv2.common.exoplayer.controller.ExoPlayerController;
+import com.liskovsoft.smartyoutubetv2.common.exoplayer.other.ExoPlayerInitializer;
+import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.FormatItem;
+import com.liskovsoft.smartyoutubetv2.common.exoplayer.versions.renderer.CustomOverridesRenderersFactory;
+import com.liskovsoft.smartyoutubetv2.common.exoplayer.versions.selector.RestoreTrackSelector;
+
+import java.io.InputStream;
+import java.util.List;
+
+/**
+ * Reproductor móvil a pantalla completa. Equivale a PlaybackActivity + PlaybackFragment (TV), sin Leanback.<br/>
+ * Implementa PlaybackView directamente (la plantilla es EmbedPlayerView) y usa el PlayerView estándar de ExoPlayer.<br/>
+ * Ciclo de vida copiado de PlaybackFragment: el player se crea en onStart y se libera en onStop.
+ * Los métodos de interfaz sin equivalente móvil (sugerencias, chat, overlay de TV...) son no-op.
+ */
+public class PlaybackActivity extends MobileActivity implements PlaybackView {
+    private static final String TAG = PlaybackActivity.class.getSimpleName();
+
+    private PlayerView mPlayerView;
+    private SimpleExoPlayer mPlayer;
+    private ExoPlayerInitializer mPlayerInitializer;
+    private ExoPlayerController mExoPlayerController;
+    private PlaybackPresenter mPlaybackPresenter;
+    private Video mVideo;
+    private boolean mIsEngineBlocked;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+
+        setContentView(R.layout.activity_playback);
+        mPlayerView = findViewById(R.id.playback_player_view);
+
+        // Mientras se reproduce, la pantalla no se apaga
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+
+        mPlayerInitializer = new ExoPlayerInitializer(this);
+        mPlaybackPresenter = PlaybackPresenter.instance(this);
+        mPlaybackPresenter.setView(this);
+        mExoPlayerController = new ExoPlayerController(this, mPlaybackPresenter);
+        // Igual que TV: onViewInitialized inicia los controladores
+        mPlaybackPresenter.onViewInitialized();
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+
+        initializePlayer();
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+
+        if (!mIsEngineBlocked) {
+            releasePlayer();
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        applyBarsForOrientation();
+
+        // Sin esto ViewManager no sabe que esta pantalla está arriba
+        getViewManager().addTop(this);
+        mPlaybackPresenter.onViewResumed();
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+
+        mPlaybackPresenter.onViewPaused();
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+
+        releasePlayer();
+        mPlaybackPresenter.onViewDestroyed();
+    }
+
+    /**
+     * MotherActivity fuerza aquí el tema de color de TV. En móvil no se usa.
+     */
+    @Override
+    protected void initTheme() {
+        // NOP
+    }
+
+    @Override
+    public void finish() {
+        // Siempre tiene padre (MainActivity): volver a él
+        finishReally();
+    }
+
+    @Override
+    public void finishReally() {
+        // Igual que TV: corrige el orden de las vistas en ViewManager
+        getViewManager().startParentView(this);
+        super.finishReally();
+        releasePlayer();
+        mPlaybackPresenter.onFinish();
+    }
+
+    /**
+     * En vertical las barras quedan visibles (MobileActivity ya pone padding con los insets, así los controles
+     * no quedan bajo la barra de navegación). En horizontal: inmersivo como YouTube, las barras
+     * se esconden y reaparecen al deslizar desde el borde; al aparecer, el padding de MobileActivity
+     * mueve los controles para que no queden tapados.
+     */
+    @SuppressWarnings("deprecation")
+    private void applyBarsForOrientation() {
+        boolean landscape = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+
+        if (!landscape) {
+            return; // MobileActivity ya las dejó visibles
+        }
+
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController controller = getWindow().getInsetsController();
+            if (controller != null) {
+                controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                controller.hide(WindowInsets.Type.systemBars());
+            }
+        } else {
+            getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+        }
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+
+        // Girar no recrea la Activity (configChanges): hay que mostrar u ocultar las barras a mano
+        if (newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            applyBarsForOrientation();
+        } else {
+            restoreSystemBars(this);
+        }
+    }
+
+    private void initializePlayer() {
+        if (mPlayer != null) {
+            return;
+        }
+
+        // Mismo orden que PlaybackFragment#createPlayer
+        DefaultTrackSelector trackSelector = new RestoreTrackSelector(new AdaptiveTrackSelection.Factory());
+        mExoPlayerController.setTrackSelector(trackSelector);
+
+        DefaultRenderersFactory renderersFactory = new CustomOverridesRenderersFactory(this);
+        mPlayer = mPlayerInitializer.createPlayer(this, renderersFactory, trackSelector);
+        mExoPlayerController.setPlayer(mPlayer);
+        mPlayerView.setPlayer(mPlayer);
+
+        mPlaybackPresenter.setView(this); // por si otra vista (embed) la reemplazó
+        mPlaybackPresenter.onEngineInitialized(); // aquí arranca la carga del video
+    }
+
+    private void releasePlayer() {
+        if (mPlayer == null) {
+            return;
+        }
+
+        Log.d(TAG, "Liberando el player...");
+        mPlaybackPresenter.onEngineReleased();
+        mPlayerView.setPlayer(null);
+        mPlayerInitializer.release();
+        // Evita llamadas al controlador cuando el player ya no existe
+        mExoPlayerController.release();
+        mPlayer = null;
+    }
+
+    // ---- Interfaz PlaybackView / PlayerManager ----
+
+    // Sugerencias: sin equivalente móvil todavía
+
+    @Override
+    public void updateSuggestions(VideoGroup group) {
+    }
+
+    @Override
+    public void removeSuggestions(VideoGroup group) {
+    }
+
+    @Override
+    public int getSuggestionsIndex(VideoGroup group) {
+        return 0;
+    }
+
+    @Override
+    public VideoGroup getSuggestionsByIndex(int index) {
+        return null;
+    }
+
+    @Override
+    public void focusSuggestedItem(int index) {
+    }
+
+    @Override
+    public void focusSuggestedItem(Video video) {
+    }
+
+    @Override
+    public void resetSuggestedPosition() {
+    }
+
+    @Override
+    public boolean isSuggestionsEmpty() {
+        return true;
+    }
+
+    @Override
+    public void clearSuggestions() {
+    }
+
+    @Override
+    public void showSuggestions(boolean show) {
+    }
+
+    @Override
+    public boolean isSuggestionsShown() {
+        return false;
+    }
+
+    // Overlay y controles de TV: los controles estándar de PlayerView se manejan solos
+
+    @Override
+    public void showOverlay(boolean show) {
+        showControls(show);
+    }
+
+    @Override
+    public boolean isOverlayShown() {
+        return isControlsShown();
+    }
+
+    @Override
+    public void showControls(boolean show) {
+        if (mPlayerView == null) {
+            return;
+        }
+
+        if (show) {
+            mPlayerView.showController();
+        } else {
+            mPlayerView.hideController();
+        }
+    }
+
+    @Override
+    public boolean isControlsShown() {
+        return mPlayerView != null && mPlayerView.isControllerVisible();
+    }
+
+    @Override
+    public int getButtonState(int buttonId) {
+        return -1;
+    }
+
+    @Override
+    public void setButtonState(int buttonId, int buttonState) {
+    }
+
+    @Override
+    public void setChannelIcon(String iconUrl) {
+    }
+
+    @Override
+    public void setSeekPreviewTitle(String title) {
+    }
+
+    @Override
+    public void setNextTitle(Video nextVideo) {
+    }
+
+    @Override
+    public void showDebugInfo(boolean show) {
+    }
+
+    @Override
+    public void showSubtitles(boolean show) {
+    }
+
+    @Override
+    public void loadStoryboard() {
+    }
+
+    @Override
+    public void setTitle(String title) {
+    }
+
+    @Override
+    public void showProgressBar(boolean show) {
+        // PlayerView ya muestra su propio indicador de carga (show_buffering)
+    }
+
+    @Override
+    public void setSeekBarSegments(List<SeekBarSegment> segments) {
+    }
+
+    @Override
+    public void updateEndingTime() {
+    }
+
+    @Override
+    public void setChatReceiver(ChatReceiver chatReceiver) {
+    }
+
+    @Override
+    public void showBackground(String url) {
+    }
+
+    @Override
+    public void showBackgroundColor(int colorResId) {
+    }
+
+    @Override
+    public void resetPlayerState() {
+    }
+
+    // Video actual
+
+    @Override
+    public void setVideo(Video item) {
+        mVideo = item;
+
+        if (mExoPlayerController != null) {
+            mExoPlayerController.setVideo(mVideo);
+        }
+    }
+
+    @Override
+    public Video getVideo() {
+        return mVideo;
+    }
+
+    @Override
+    public boolean isEmbed() {
+        return false;
+    }
+
+    // Apertura de medios: delegan en ExoPlayerController
+
+    @Override
+    public void openSabr(MediaItemFormatInfo formatInfo) {
+        mExoPlayerController.openSabr(formatInfo);
+    }
+
+    @Override
+    public void openDash(MediaItemFormatInfo formatInfo) {
+        mExoPlayerController.openDash(formatInfo);
+    }
+
+    @Override
+    public void openDash(InputStream dashManifest) {
+        mExoPlayerController.openDash(dashManifest);
+    }
+
+    @Override
+    public void openDashUrl(String dashManifestUrl) {
+        mExoPlayerController.openDashUrl(dashManifestUrl);
+    }
+
+    @Override
+    public void openHlsUrl(String hlsPlaylistUrl) {
+        mExoPlayerController.openHlsUrl(hlsPlaylistUrl);
+    }
+
+    @Override
+    public void openUrlList(List<String> urlList) {
+        mExoPlayerController.openUrlList(urlList);
+    }
+
+    @Override
+    public void openMerged(MediaItemFormatInfo formatInfo, String hlsPlaylistUrl) {
+        mExoPlayerController.openMerged(formatInfo, hlsPlaylistUrl);
+    }
+
+    @Override
+    public void openMerged(InputStream dashManifest, String hlsPlaylistUrl) {
+        mExoPlayerController.openMerged(dashManifest, hlsPlaylistUrl);
+    }
+
+    // Estado del motor
+
+    @Override
+    public long getPositionMs() {
+        return mPlayer != null ? mExoPlayerController.getPositionMs() : 0;
+    }
+
+    @Override
+    public void setPositionMs(long positionMs) {
+        if (mPlayer != null) {
+            mExoPlayerController.setPositionMs(positionMs);
+        }
+    }
+
+    @Override
+    public long getDurationMs() {
+        return mPlayer != null ? mExoPlayerController.getDurationMs() : 0;
+    }
+
+    @Override
+    public void setPlayWhenReady(boolean play) {
+        if (mPlayer != null) {
+            mExoPlayerController.setPlayWhenReady(play);
+        }
+    }
+
+    @Override
+    public boolean getPlayWhenReady() {
+        return mPlayer != null && mExoPlayerController.getPlayWhenReady();
+    }
+
+    @Override
+    public boolean isPlaying() {
+        return mPlayer != null && mExoPlayerController.isPlaying();
+    }
+
+    @Override
+    public boolean isLoading() {
+        return mPlayer != null && mExoPlayerController.isLoading();
+    }
+
+    @Override
+    public List<FormatItem> getVideoFormats() {
+        return mExoPlayerController.getVideoFormats();
+    }
+
+    @Override
+    public List<FormatItem> getAudioFormats() {
+        return mExoPlayerController.getAudioFormats();
+    }
+
+    @Override
+    public List<FormatItem> getSubtitleFormats() {
+        return mExoPlayerController.getSubtitleFormats();
+    }
+
+    @Override
+    public void setFormat(FormatItem option) {
+        if (mPlayer != null) {
+            mExoPlayerController.selectFormat(option);
+        }
+    }
+
+    @Override
+    public FormatItem getVideoFormat() {
+        return mExoPlayerController.getVideoFormat();
+    }
+
+    @Override
+    public FormatItem getAudioFormat() {
+        return mExoPlayerController.getAudioFormat();
+    }
+
+    @Override
+    public FormatItem getSubtitleFormat() {
+        return mExoPlayerController.getSubtitleFormat();
+    }
+
+    @Override
+    public boolean isEngineInitialized() {
+        return mPlayer != null;
+    }
+
+    @Override
+    public void restartEngine() {
+        releasePlayer();
+        initializePlayer();
+    }
+
+    @Override
+    public void reloadPlayback() {
+        if (mPlayer != null) {
+            mPlaybackPresenter.onEngineReleased();
+            mPlaybackPresenter.onEngineInitialized();
+        }
+    }
+
+    @Override
+    public void blockEngine(boolean block) {
+        mIsEngineBlocked = block;
+    }
+
+    @Override
+    public boolean isEngineBlocked() {
+        return mIsEngineBlocked;
+    }
+
+    @Override
+    public boolean isInPIPMode() {
+        return false;
+    }
+
+    @Override
+    public boolean containsMedia() {
+        return mExoPlayerController != null && mExoPlayerController.containsMedia();
+    }
+
+    @Override
+    public void setSpeed(float speed) {
+        if (mExoPlayerController != null) {
+            mExoPlayerController.setSpeed(speed);
+        }
+    }
+
+    @Override
+    public float getSpeed() {
+        return mExoPlayerController != null ? mExoPlayerController.getSpeed() : 1f;
+    }
+
+    @Override
+    public void setPitch(float pitch) {
+        if (mExoPlayerController != null) {
+            mExoPlayerController.setPitch(pitch);
+        }
+    }
+
+    @Override
+    public float getPitch() {
+        return mExoPlayerController != null ? mExoPlayerController.getPitch() : 1f;
+    }
+
+    @Override
+    public void setVolume(float volume) {
+        if (mExoPlayerController != null) {
+            mExoPlayerController.setVolume(volume);
+        }
+    }
+
+    @Override
+    public float getVolume() {
+        return mExoPlayerController != null ? mExoPlayerController.getVolume() : 1f;
+    }
+
+    // Geometría del video: sin ajustes por ahora
+
+    @Override
+    public void setZoomPercents(int percents) {
+    }
+
+    @Override
+    public int getResizeMode() {
+        return mPlayerView != null ? mPlayerView.getResizeMode() : 0;
+    }
+
+    @Override
+    public void setResizeMode(int mode) {
+        if (mPlayerView != null) {
+            mPlayerView.setResizeMode(mode);
+        }
+    }
+
+    @Override
+    public void setAspectRatio(float ratio) {
+    }
+
+    @Override
+    public void setRotationAngle(int angle) {
+    }
+
+    @Override
+    public void setVideoFlipEnabled(boolean enabled) {
+    }
+
+    @Override
+    public void setVideoGravity(int gravity) {
+    }
+
+    @Override
+    public Throwable getUnthrownError() {
+        return mPlayer != null ? mExoPlayerController.getUnthrownError() : null;
+    }
+}

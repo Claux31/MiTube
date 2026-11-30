@@ -561,8 +561,20 @@ public class BrowseFragment extends Fragment implements BrowseView {
                     .into(holder.thumb);
 
             holder.itemView.setOnClickListener(v -> {
-                // Reproducción: fase posterior (PlaybackView todavía no está registrada)
                 Log.d(TAG, "click video id=" + video.videoId);
+                if (mBrowsePresenter != null) {
+                    mBrowsePresenter.onVideoItemClicked(video);
+                }
+            });
+
+            // Menú del video (igual que el clic largo en TV)
+            holder.itemView.setOnLongClickListener(v -> {
+                if (mBrowsePresenter == null) {
+                    return false;
+                }
+
+                mBrowsePresenter.onVideoItemLongClicked(video);
+                return true;
             });
         }
 

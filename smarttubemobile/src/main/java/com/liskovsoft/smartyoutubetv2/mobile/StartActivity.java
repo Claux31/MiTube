@@ -9,7 +9,6 @@ import android.widget.TextView;
 
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.SplashPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.views.SplashView;
-import com.liskovsoft.smartyoutubetv2.common.misc.MotherActivity;
 
 /**
  * Pantalla provisional de la Fase 1: comprueba que el módulo compila, instala y arranca,
@@ -17,7 +16,7 @@ import com.liskovsoft.smartyoutubetv2.common.misc.MotherActivity;
  * Muestra las métricas de pantalla que usa la app y las reales, para detectar problemas al rotar.<br/>
  * Fase 2: además implementa SplashView (igual que SplashActivity de TV).
  */
-public class StartActivity extends MotherActivity implements SplashView {
+public class StartActivity extends MobileActivity implements SplashView {
     private TextView mInfo;
     private int mTaps;
     private Intent mNewIntent;

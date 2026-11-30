@@ -130,5 +130,12 @@
             android:theme="@style/MobileDialogTheme"
             android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|layoutDirection"
             android:screenOrientation="unspecified" />
+        <!-- Reproductor a pantalla completa (PlaybackView). Padre: MainActivity. configChanges: girar no recrea el player -->
+        <activity
+            android:name=".PlaybackActivity"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|layoutDirection|keyboardHidden"
+            android:screenOrientation="unspecified" />
     </application>
 </manifest>
