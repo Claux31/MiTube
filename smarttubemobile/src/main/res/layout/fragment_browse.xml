@@ -1,60 +1,123 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout
+<!-- Navegación estilo YouTube: barra superior, contenido, barra inferior y menú lateral (drawer) -->
+<com.liskovsoft.smartyoutubetv2.mobile.EdgeDrawerLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/drawer"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical">
+    android:background="@color/nav_bg">
 
-    <!-- Barra de secciones (pestañas horizontales) -->
-    <androidx.recyclerview.widget.RecyclerView
-        android:id="@+id/section_list"
+    <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content" />
+        android:layout_height="match_parent"
+        android:orientation="vertical">
 
-    <FrameLayout
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1">
-
-        <!-- Lista de videos -->
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/video_list"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent" />
-
-        <ProgressBar
-            android:id="@+id/progress"
-            style="?android:attr/progressBarStyleLarge"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center"
-            android:visibility="gone" />
-
-        <!-- Error de la sección (p. ej. sin sesión): vive dentro de la zona de la lista,
-             así la barra de secciones de arriba sigue visible y se puede cambiar de pestaña -->
+        <!-- Barra superior -->
         <LinearLayout
-            android:id="@+id/error_view"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center"
-            android:gravity="center_horizontal"
-            android:orientation="vertical"
-            android:padding="24dp"
-            android:visibility="gone">
+            android:layout_height="56dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageButton
+                android:id="@+id/menu_button"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/mobile_menu"
+                android:src="@drawable/ic_menu" />
+
+            <ImageView
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_marginStart="4dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_logo" />
 
             <TextView
-                android:id="@+id/error_message"
-                android:layout_width="wrap_content"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:gravity="center"
-                android:textSize="16sp" />
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:text="@string/mobile_brand"
+                android:textColor="@color/nav_text"
+                android:textSize="20sp"
+                android:textStyle="bold" />
 
-            <Button
-                android:id="@+id/error_action"
+            <ImageButton
+                android:id="@+id/account_button"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/mobile_account"
+                android:src="@drawable/ic_account" />
+        </LinearLayout>
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <!-- Lista de videos -->
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/video_list"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+
+            <ProgressBar
+                android:id="@+id/progress"
+                style="?android:attr/progressBarStyleLarge"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
+                android:layout_gravity="center"
                 android:visibility="gone" />
-        </LinearLayout>
-    </FrameLayout>
-</LinearLayout>
+
+            <!-- Error de la sección (p. ej. sin sesión): dentro de la zona de la lista,
+                 así las barras siguen visibles y se puede cambiar de sección -->
+            <LinearLayout
+                android:id="@+id/error_view"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:gravity="center_horizontal"
+                android:orientation="vertical"
+                android:padding="24dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/error_message"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:textColor="@color/nav_text"
+                    android:textSize="16sp" />
+
+                <Button
+                    android:id="@+id/error_action"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:visibility="gone" />
+            </LinearLayout>
+        </FrameLayout>
+
+        <!-- Barra inferior: se llena por código con las secciones principales -->
+        <LinearLayout
+            android:id="@+id/bottom_bar"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:background="@color/nav_bg"
+            android:orientation="horizontal" />
+    </LinearLayout>
+
+    <!-- Menú lateral con el resto de secciones -->
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/drawer_list"
+        android:layout_width="280dp"
+        android:layout_height="match_parent"
+        android:layout_gravity="start"
+        android:background="@color/nav_bg"
+        android:clickable="true"
+        android:focusable="true"
+        android:paddingTop="8dp" />
+</com.liskovsoft.smartyoutubetv2.mobile.EdgeDrawerLayout>

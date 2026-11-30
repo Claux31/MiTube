@@ -60,6 +60,10 @@ dependencies {
 
     // Fase 2: listas táctiles de BrowseFragment. :common no lo expone (usa 'implementation').
     implementation 'androidx.recyclerview:recyclerview:1.2.1'
+    // SliderPanel de Slidr (lo adjunta MotherActivity): se necesita para bloquearlo, ver MobileActivity#onCreate
+    implementation project(':slidableactivity')
+    // Menú lateral (drawer) de secciones
+    implementation 'androidx.drawerlayout:drawerlayout:1.1.1'
     // Inicio de sesión de un toque: Custom Tab parcial (bottom sheet). Requiere >= 1.5.0 (setInitialActivityHeightPx).
     // :common trae la 1.3.0 por 'implementation'; aquí se sube sin tocar constants.gradle.
     implementation 'androidx.browser:browser:1.8.0'

@@ -1,5 +1,6 @@
 package com.liskovsoft.smartyoutubetv2.mobile;
 
+import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
 
 import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
@@ -15,6 +16,11 @@ public class MainActivity extends MobileActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        // Tema oscuro de la navegación: fondo y barras del sistema oscuros (el tema base sigue al sistema)
+        getWindow().setBackgroundDrawable(new ColorDrawable(0xFF0F0F0F));
+        getWindow().setStatusBarColor(0xFF0F0F0F);
+        getWindow().setNavigationBarColor(0xFF0F0F0F);
 
         setContentView(R.layout.activity_main);
     }

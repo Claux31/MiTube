@@ -6,4 +6,9 @@
     <color name="mobile_background">#FFFFFF</color>
     <color name="mobile_on_background">#1A1A1A</color>
     <color name="mobile_on_background_secondary">#5F5F5F</color>
+    <!-- Tema oscuro fijo de la navegación (barras y menú lateral) -->
+    <color name="nav_bg">#0F0F0F</color>
+    <color name="nav_selected_bg">#272727</color>
+    <color name="nav_text">#FFFFFF</color>
+    <color name="nav_text_dim">#AAAAAA</color>
 </resources>

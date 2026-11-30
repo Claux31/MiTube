@@ -24,6 +24,21 @@ import com.liskovsoft.smartyoutubetv2.common.misc.MotherActivity;
  */
 public abstract class MobileActivity extends MotherActivity {
     @Override
+    protected void onCreate(android.os.Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+
+        // MotherActivity#initEdgeSlide adjunta Slidr (deslizar desde el borde izquierdo = atrás, pensado para
+        // TV/autos) cuando el sistema no usa navegación por gestos. Su zona es el 18 % del ancho y, con
+        // partial(true), al soltar deja TODA la pantalla corrida a la derecha (un hueco negro que crece con
+        // cada gesto). Choca con el menú lateral y en el móvil el atrás ya lo da el sistema: se bloquea.
+        View panel = getWindow().getDecorView() instanceof android.view.ViewGroup
+                ? ((android.view.ViewGroup) getWindow().getDecorView()).getChildAt(0) : null;
+        if (panel instanceof com.r0adkll.slidr.widget.SliderPanel) {
+            ((com.r0adkll.slidr.widget.SliderPanel) panel).getDefaultInterface().lock();
+        }
+    }
+
+    @Override
     public void setContentView(int layoutResID) {
         super.setContentView(layoutResID);
         applyInsetsPadding();

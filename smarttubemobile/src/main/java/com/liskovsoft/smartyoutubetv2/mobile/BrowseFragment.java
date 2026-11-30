@@ -4,8 +4,11 @@ import android.graphics.Typeface;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
+import android.widget.Toast;
 import android.text.TextUtils;
 import android.util.Log;
+import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -15,7 +18,10 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
+import androidx.core.view.GravityCompat;
+import androidx.drawerlayout.widget.DrawerLayout;
 import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -28,7 +34,9 @@ import com.liskovsoft.smartyoutubetv2.common.app.models.data.SettingsGroup;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.VideoGroup;
 import com.liskovsoft.smartyoutubetv2.common.app.models.errors.ErrorFragmentData;
+import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.BrowsePresenter;
+import com.liskovsoft.smartyoutubetv2.common.app.presenters.settings.AccountSettingsPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.views.BrowseView;
 
 import java.util.ArrayList;
@@ -54,13 +62,24 @@ public class BrowseFragment extends Fragment implements BrowseView {
     private Video mLastScrollEndVideo;
     private boolean mIsFragmentCreated;
     private boolean mIsProgressShowing;
-    private RecyclerView mSectionList;
+    private DrawerLayout mDrawer;
+    private LinearLayout mBottomBar;
+    private RecyclerView mDrawerList;
+    private OnBackPressedCallback mBackCallback;
+    // Ids de las secciones de la barra inferior, en su orden. El resto va al menú lateral.
+    private static final int[] BOTTOM_BAR_IDS = {
+            MediaGroup.TYPE_HOME, MediaGroup.TYPE_SHORTS, MediaGroup.TYPE_SUBSCRIPTIONS, MediaGroup.TYPE_HISTORY};
+    private static final int NAV_TEXT = 0xFFFFFFFF;
+    private static final int NAV_TEXT_DIM = 0xFFAAAAAA;
+    private final List<BrowseSection> mBarSections = new ArrayList<>();
+    private final List<BrowseSection> mDrawerSections = new ArrayList<>();
+    private boolean mNavRebuildPosted;
     private RecyclerView mVideoList;
     private ProgressBar mProgress;
     private View mErrorView;
     private TextView mErrorMessage;
     private Button mErrorAction;
-    private SectionAdapter mSectionAdapter;
+    private DrawerAdapter mDrawerAdapter;
     private VideoAdapter mVideoAdapter;
 
     @Override
@@ -82,16 +101,75 @@ public class BrowseFragment extends Fragment implements BrowseView {
     public View onCreateView(@NonNull LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
         View root = inflater.inflate(R.layout.fragment_browse, container, false);
 
-        mSectionList = root.findViewById(R.id.section_list);
+        mDrawer = root.findViewById(R.id.drawer);
+        mBottomBar = root.findViewById(R.id.bottom_bar);
+        mDrawerList = root.findViewById(R.id.drawer_list);
         mVideoList = root.findViewById(R.id.video_list);
         mProgress = root.findViewById(R.id.progress);
         mErrorView = root.findViewById(R.id.error_view);
         mErrorMessage = root.findViewById(R.id.error_message);
         mErrorAction = root.findViewById(R.id.error_action);
 
-        mSectionAdapter = new SectionAdapter();
-        mSectionList.setLayoutManager(new LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false));
-        mSectionList.setAdapter(mSectionAdapter);
+        mDrawerAdapter = new DrawerAdapter();
+        mDrawerList.setLayoutManager(new LinearLayoutManager(requireContext()));
+        mDrawerList.setAdapter(mDrawerAdapter);
+
+        root.findViewById(R.id.menu_button).setOnClickListener(v -> mDrawer.openDrawer(GravityCompat.START));
+        // Cuenta: el diálogo de ajustes de cuenta de :common (elegir cuenta, iniciar y cerrar sesión)
+        root.findViewById(R.id.account_button).setOnClickListener(v ->
+                AccountSettingsPresenter.instance(requireActivity()).show());
+
+        // Atrás en la pantalla principal, como la app de YouTube: fuera de Inicio vuelve a Inicio; en Inicio
+        // pide confirmar con un segundo atrás. Se registra antes que el del menú para que este tenga prioridad
+        // (el último callback activo registrado es el que atiende).
+        requireActivity().getOnBackPressedDispatcher().addCallback(getViewLifecycleOwner(), new OnBackPressedCallback(true) {
+            private long mLastBackTime;
+            private Toast mExitToast;
+
+            @Override
+            public void handleOnBackPressed() {
+                if (mSelectedSectionId != MediaGroup.TYPE_HOME && indexOfSection(MediaGroup.TYPE_HOME) != -1) {
+                    onSectionTapped(MediaGroup.TYPE_HOME);
+                    return;
+                }
+
+                long now = SystemClock.elapsedRealtime();
+
+                if (now - mLastBackTime < 2000) {
+                    if (mExitToast != null) {
+                        mExitToast.cancel();
+                    }
+                    // Segundo atrás: se cede al comportamiento por defecto (salir)
+                    setEnabled(false);
+                    requireActivity().getOnBackPressedDispatcher().onBackPressed();
+                    setEnabled(true);
+                } else {
+                    mLastBackTime = now;
+                    mExitToast = Toast.makeText(requireContext().getApplicationContext(),
+                            R.string.press_back_again_to_exit, Toast.LENGTH_SHORT);
+                    mExitToast.show();
+                }
+            }
+        });
+        // Atrás con el menú abierto solo lo cierra; el callback está activo únicamente mientras está abierto
+        mBackCallback = new OnBackPressedCallback(false) {
+            @Override
+            public void handleOnBackPressed() {
+                mDrawer.closeDrawer(GravityCompat.START);
+            }
+        };
+        requireActivity().getOnBackPressedDispatcher().addCallback(getViewLifecycleOwner(), mBackCallback);
+        mDrawer.addDrawerListener(new DrawerLayout.SimpleDrawerListener() {
+            @Override
+            public void onDrawerOpened(@NonNull View drawerView) {
+                mBackCallback.setEnabled(true);
+            }
+
+            @Override
+            public void onDrawerClosed(@NonNull View drawerView) {
+                mBackCallback.setEnabled(false);
+            }
+        });
 
         mVideoAdapter = new VideoAdapter();
         final LinearLayoutManager videoLayoutManager = new LinearLayoutManager(requireContext());
@@ -128,13 +206,17 @@ public class BrowseFragment extends Fragment implements BrowseView {
         super.onDestroyView();
 
         mLastFocusedSectionId = -1; // la vista nueva tiene que volver a pedir su sección
-        mSectionList = null;
+        mDrawer = null;
+        mBottomBar = null;
+        mDrawerList = null;
+        mBackCallback = null;
+        mNavRebuildPosted = false;
         mVideoList = null;
         mProgress = null;
         mErrorView = null;
         mErrorMessage = null;
         mErrorAction = null;
-        mSectionAdapter = null;
+        mDrawerAdapter = null;
         mVideoAdapter = null;
     }
 
@@ -192,9 +274,165 @@ public class BrowseFragment extends Fragment implements BrowseView {
         return -1;
     }
 
+    /**
+     * La lista de secciones cambió: se rehacen la barra inferior y el menú lateral una sola vez
+     * aunque el presenter agregue varias seguidas (en el arranque son ~15).
+     */
     private void notifySections() {
-        if (mSectionAdapter != null) {
-            mSectionAdapter.notifyDataSetChanged();
+        if (mNavRebuildPosted || mDrawer == null) {
+            return;
+        }
+
+        mNavRebuildPosted = true;
+        mDrawer.post(() -> {
+            mNavRebuildPosted = false;
+            rebuildNavigation();
+        });
+    }
+
+    private boolean isBottomBarSection(int id) {
+        for (int barId : BOTTOM_BAR_IDS) {
+            if (barId == id) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Reparte la lista única de secciones en dos vistas: barra inferior (las 4 principales, en orden fijo)
+     * y menú lateral (todas las demás en el orden del presenter, sin Ajustes: aún no implementado en móvil).
+     */
+    private void rebuildNavigation() {
+        if (mBottomBar == null || mDrawerAdapter == null) {
+            return;
+        }
+
+        mBarSections.clear();
+        mDrawerSections.clear();
+
+        for (int barId : BOTTOM_BAR_IDS) {
+            int index = indexOfSection(barId);
+            if (index != -1) {
+                mBarSections.add(mSections.get(index));
+            }
+        }
+
+        for (BrowseSection section : mSections) {
+            if (isBottomBarSection(section.getId())
+                    || section.getId() == MediaGroup.TYPE_SETTINGS
+                    || section.getType() == BrowseSection.TYPE_SETTINGS_GRID) {
+                continue;
+            }
+
+            mDrawerSections.add(section);
+        }
+
+        mBottomBar.removeAllViews();
+        for (BrowseSection section : mBarSections) {
+            mBottomBar.addView(createBarItem(section));
+        }
+
+        mDrawerAdapter.notifyDataSetChanged();
+        updateBarSelection();
+    }
+
+    private View createBarItem(BrowseSection section) {
+        LinearLayout item = new LinearLayout(requireContext());
+        item.setOrientation(LinearLayout.VERTICAL);
+        item.setGravity(Gravity.CENTER);
+        item.setBackgroundResource(selectableBackground());
+        item.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+
+        ImageView icon = new ImageView(requireContext());
+        loadSectionIcon(icon, section);
+        item.addView(icon, new LinearLayout.LayoutParams(dp(24), dp(24)));
+
+        TextView title = new TextView(requireContext());
+        title.setText(sectionTitle(section));
+        title.setTextSize(11);
+        title.setMaxLines(1);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        title.setGravity(Gravity.CENTER);
+        item.addView(title);
+
+        item.setOnClickListener(v -> onSectionTapped(section.getId()));
+        return item;
+    }
+
+    private int selectableBackground() {
+        android.util.TypedValue out = new android.util.TypedValue();
+        requireContext().getTheme().resolveAttribute(android.R.attr.selectableItemBackground, out, true);
+        return out.resourceId;
+    }
+
+    private String sectionTitle(BrowseSection section) {
+        String title = section.getTitle();
+        return title != null && !title.isEmpty() ? title : "#" + section.getId();
+    }
+
+    /**
+     * Ícono de la sección: recurso propio, si no URL con Glide, si no sin ícono.
+     * Los recursos se tiñen (son monocromos, ver tintIcon); los de URL (canales, listas) se dejan a color.
+     */
+    private void loadSectionIcon(ImageView view, BrowseSection section) {
+        if (section.getResId() > 0) {
+            Glide.with(view).clear(view);
+            view.setImageResource(section.getResId());
+            view.setVisibility(View.VISIBLE);
+        } else if (!TextUtils.isEmpty(section.getIconUrl())) {
+            view.setColorFilter(null);
+            view.setVisibility(View.VISIBLE);
+            Glide.with(view)
+                    .load(section.getIconUrl())
+                    .override(dp(24), dp(24))
+                    .circleCrop()
+                    .diskCacheStrategy(DiskCacheStrategy.ALL)
+                    .into(view);
+        } else {
+            Glide.with(view).clear(view);
+            view.setImageDrawable(null);
+            view.setVisibility(View.GONE);
+        }
+    }
+
+    private void tintIcon(ImageView view, BrowseSection section, int color) {
+        if (section.getResId() > 0) {
+            view.setColorFilter(color);
+        }
+    }
+
+    /** Resalta el ítem seleccionado de la barra inferior (blanco) y atenúa el resto (gris). */
+    private void updateBarSelection() {
+        if (mBottomBar == null) {
+            return;
+        }
+
+        for (int i = 0; i < mBottomBar.getChildCount() && i < mBarSections.size(); i++) {
+            LinearLayout item = (LinearLayout) mBottomBar.getChildAt(i);
+            BrowseSection section = mBarSections.get(i);
+            boolean selected = section.getId() == mSelectedSectionId;
+            int color = selected ? NAV_TEXT : NAV_TEXT_DIM;
+
+            tintIcon((ImageView) item.getChildAt(0), section, color);
+            TextView title = (TextView) item.getChildAt(1);
+            title.setTextColor(color);
+            title.setTypeface(null, selected ? Typeface.BOLD : Typeface.NORMAL);
+        }
+    }
+
+    /** Toque explícito del usuario en una sección (barra o menú): siempre carga, aunque sea la actual. */
+    private void onSectionTapped(int sectionId) {
+        if (mDrawer != null) {
+            mDrawer.closeDrawer(GravityCompat.START);
+        }
+
+        markSelectedSection(sectionId);
+
+        if (mBrowsePresenter != null) {
+            mLastFocusedSectionId = sectionId;
+            mBrowsePresenter.onSectionFocused(sectionId);
         }
     }
 
@@ -207,11 +445,10 @@ public class BrowseFragment extends Fragment implements BrowseView {
     private void markSelectedSection(int sectionId) {
         mSelectedSectionId = sectionId;
         hideError(); // el error era de la pestaña anterior
-        notifySections();
+        updateBarSelection();
 
-        int index = indexOfSection(sectionId);
-        if (index != -1 && mSectionList != null) {
-            mSectionList.scrollToPosition(index);
+        if (mDrawerAdapter != null) {
+            mDrawerAdapter.notifyDataSetChanged(); // pocas filas: más simple que rastrear la anterior
         }
     }
 
@@ -447,48 +684,64 @@ public class BrowseFragment extends Fragment implements BrowseView {
 
     // ---- Adaptadores ----
 
-    private class SectionAdapter extends RecyclerView.Adapter<SectionAdapter.Holder> {
+    private class DrawerAdapter extends RecyclerView.Adapter<DrawerAdapter.Holder> {
         class Holder extends RecyclerView.ViewHolder {
-            final TextView text;
+            final ImageView icon;
+            final TextView title;
 
-            Holder(TextView view) {
+            Holder(View view, ImageView icon, TextView title) {
                 super(view);
-                text = view;
+                this.icon = icon;
+                this.title = title;
             }
         }
 
         @NonNull
         @Override
         public Holder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-            TextView view = new TextView(parent.getContext());
-            view.setPadding(dp(14), dp(10), dp(14), dp(10));
-            view.setTextSize(15);
-            return new Holder(view);
+            LinearLayout item = new LinearLayout(parent.getContext());
+            item.setOrientation(LinearLayout.HORIZONTAL);
+            item.setGravity(Gravity.CENTER_VERTICAL);
+            item.setPadding(dp(16), 0, dp(16), 0);
+            item.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
+
+            ImageView icon = new ImageView(parent.getContext());
+            LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(24), dp(24));
+            iconParams.setMarginEnd(dp(20));
+            item.addView(icon, iconParams);
+
+            TextView title = new TextView(parent.getContext());
+            title.setTextSize(14);
+            title.setMaxLines(1);
+            title.setEllipsize(TextUtils.TruncateAt.END);
+            item.addView(title);
+
+            return new Holder(item, icon, title);
         }
 
         @Override
         public void onBindViewHolder(@NonNull Holder holder, int position) {
-            final BrowseSection section = mSections.get(position);
-            String title = section.getTitle();
+            final BrowseSection section = mDrawerSections.get(position);
             boolean selected = section.getId() == mSelectedSectionId;
 
-            holder.text.setText(title != null && !title.isEmpty() ? title : "#" + section.getId());
-            holder.text.setTypeface(null, selected ? Typeface.BOLD : Typeface.NORMAL);
-            holder.text.setAlpha(selected ? 1f : 0.6f);
-            holder.text.setOnClickListener(v -> {
-                markSelectedSection(section.getId());
+            holder.title.setText(sectionTitle(section));
+            holder.title.setTextColor(selected ? NAV_TEXT : NAV_TEXT_DIM);
+            holder.title.setTypeface(null, selected ? Typeface.BOLD : Typeface.NORMAL);
+            holder.itemView.setBackgroundColor(selected ? 0xFF272727 : 0);
+            loadSectionIcon(holder.icon, section);
+            tintIcon(holder.icon, section, selected ? NAV_TEXT : NAV_TEXT_DIM);
+            holder.itemView.setOnClickListener(v -> onSectionTapped(section.getId()));
+        }
 
-                if (mBrowsePresenter != null) {
-                    // Un toque explícito siempre carga (tocar la pestaña actual sirve para refrescar)
-                    mLastFocusedSectionId = section.getId();
-                    mBrowsePresenter.onSectionFocused(section.getId());
-                }
-            });
+        @Override
+        public void onViewRecycled(@NonNull Holder holder) {
+            super.onViewRecycled(holder);
+            Glide.with(holder.icon).clear(holder.icon);
         }
 
         @Override
         public int getItemCount() {
-            return mSections.size();
+            return mDrawerSections.size();
         }
     }
 
@@ -528,13 +781,14 @@ public class BrowseFragment extends Fragment implements BrowseView {
 
             TextView title = new TextView(parent.getContext());
             title.setTextSize(15);
+            title.setTextColor(NAV_TEXT);
             title.setTypeface(null, Typeface.BOLD);
             title.setMaxLines(3);
             title.setEllipsize(TextUtils.TruncateAt.END);
 
             TextView subtitle = new TextView(parent.getContext());
             subtitle.setTextSize(12);
-            subtitle.setAlpha(0.7f);
+            subtitle.setTextColor(NAV_TEXT_DIM);
             subtitle.setMaxLines(2);
             subtitle.setEllipsize(TextUtils.TruncateAt.END);
 
