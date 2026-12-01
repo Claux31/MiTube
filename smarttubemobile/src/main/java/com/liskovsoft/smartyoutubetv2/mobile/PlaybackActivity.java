@@ -87,6 +87,17 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
             return insets;
         });
         mPlayerView = findViewById(R.id.playback_player_view);
+        // Solo los controles se apartan del borde curvo / recorte de cámara (el fondo translúcido y el video no se mueven).
+        // En vertical el contenido ya lleva padding de barras, así que aquí no se suma nada.
+        ViewCompat.setOnApplyWindowInsetsListener(mPlayerView.findViewById(R.id.playback_controls_root), (v, insets) -> {
+            if (isLandscape()) {
+                Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+                v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+            } else {
+                v.setPadding(0, 0, 0, 0);
+            }
+            return insets;
+        });
         mVideoBox = findViewById(R.id.playback_video_box);
         mList = findViewById(R.id.playback_list);
         // El botón vive dentro del controlador de ExoPlayer: aparece y se esconde con los controles
