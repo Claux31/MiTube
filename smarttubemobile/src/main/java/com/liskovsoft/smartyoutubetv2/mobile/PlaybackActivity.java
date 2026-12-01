@@ -4,9 +4,19 @@ import android.content.res.Configuration;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.content.pm.ActivityInfo;
+import android.widget.ImageButton;
+
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
+import androidx.recyclerview.widget.SimpleItemAnimator;
 
 import com.google.android.exoplayer2.DefaultRenderersFactory;
 import com.google.android.exoplayer2.SimpleExoPlayer;
@@ -47,18 +57,69 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
     private Video mVideo;
     private boolean mIsEngineBlocked;
 
+    private RatioFrameLayout mVideoBox;
+    private RecyclerView mList;
+    private ImageButton mFullscreenButton;
+    private PlaybackListAdapter mAdapter;
+    // Tras salir de pantalla completa se suelta el bloqueo de orientación en cuanto llega el giro a vertical
+    private boolean mReleaseOrientationLock;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
         setContentView(R.layout.activity_playback);
+        // Reemplaza el listener de insets de MobileActivity: en horizontal el video va sin padding
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(android.R.id.content), (v, insets) -> {
+            if (isLandscape()) {
+                v.setPadding(0, 0, 0, 0);
+            } else {
+                Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+                v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+            }
+            return insets;
+        });
         mPlayerView = findViewById(R.id.playback_player_view);
+        mVideoBox = findViewById(R.id.playback_video_box);
+        mList = findViewById(R.id.playback_list);
+        // El botón vive dentro del controlador de ExoPlayer: aparece y se esconde con los controles
+        mFullscreenButton = mPlayerView.findViewById(R.id.playback_fullscreen);
+
+        mPlaybackPresenter = PlaybackPresenter.instance(this);
+        mAdapter = new PlaybackListAdapter((int) (160 * getResources().getDisplayMetrics().density), new PlaybackListAdapter.Listener() {
+            @Override
+            public void onButton(int buttonId, int currentState) {
+                mPlaybackPresenter.onButtonClicked(buttonId, currentState);
+            }
+
+            @Override
+            public void onVideoClicked(Video video) {
+                mPlaybackPresenter.onSuggestionItemClicked(video);
+                // Un capítulo solo salta dentro del video: la lista no se mueve
+                if (!video.isChapter) {
+                    mList.scrollToPosition(0);
+                }
+            }
+
+            @Override
+            public void onVideoLongClicked(Video video) {
+                mPlaybackPresenter.onSuggestionItemLongClicked(video);
+            }
+        });
+        mList.setLayoutManager(new LinearLayoutManager(this));
+        mList.setAdapter(mAdapter);
+        // La cabecera se reenlaza varias veces al llegar los datos: sin animación de cambio para que no parpadee
+        if (mList.getItemAnimator() instanceof SimpleItemAnimator) {
+            ((SimpleItemAnimator) mList.getItemAnimator()).setSupportsChangeAnimations(false);
+        }
+
+        mFullscreenButton.setOnClickListener(v -> toggleFullscreen());
+        applyLayoutForOrientation(isLandscape());
 
         // Mientras se reproduce, la pantalla no se apaga
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         mPlayerInitializer = new ExoPlayerInitializer(this);
-        mPlaybackPresenter = PlaybackPresenter.instance(this);
         mPlaybackPresenter.setView(this);
         mExoPlayerController = new ExoPlayerController(this, mPlaybackPresenter);
         // Igual que TV: onViewInitialized inicia los controladores
@@ -139,12 +200,22 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
     private void applyBarsForOrientation() {
         boolean landscape = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
 
+        // El video usa también la zona del recorte de cámara solo en horizontal
+        if (Build.VERSION.SDK_INT >= 28) {
+            getWindow().getAttributes().layoutInDisplayCutoutMode = landscape
+                    ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                    : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT;
+            getWindow().setAttributes(getWindow().getAttributes());
+        }
+
         if (!landscape) {
             return; // MobileActivity ya las dejó visibles
         }
 
         if (Build.VERSION.SDK_INT >= 30) {
             WindowInsetsController controller = getWindow().getInsetsController();
+            // Sin esto el sistema reserva el espacio de las barras ocultas
+            getWindow().setDecorFitsSystemWindows(false);
             if (controller != null) {
                 controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
                 controller.hide(WindowInsets.Type.systemBars());
@@ -155,15 +226,67 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
         }
     }
 
+    private boolean isLandscape() {
+        return getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+    }
+
+    /**
+     * Horizontal: solo el video a pantalla completa. Vertical: video 16:9 y lista debajo.
+     */
+    private void applyLayoutForOrientation(boolean landscape) {
+        mList.setVisibility(landscape ? View.GONE : View.VISIBLE);
+        mVideoBox.setRatioEnabled(!landscape);
+        ViewGroup.LayoutParams params = mVideoBox.getLayoutParams();
+        params.height = landscape ? ViewGroup.LayoutParams.MATCH_PARENT : ViewGroup.LayoutParams.WRAP_CONTENT;
+        mVideoBox.setLayoutParams(params);
+        mFullscreenButton.setImageResource(landscape ? R.drawable.ic_fullscreen_exit : R.drawable.ic_fullscreen);
+    }
+
+    private void toggleFullscreen() {
+        if (isLandscape()) {
+            exitFullscreen();
+        } else {
+            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+        }
+    }
+
+    private void exitFullscreen() {
+        mReleaseOrientationLock = true;
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+    }
+
+    @Override
+    public void onBackPressed() {
+        // Atrás en horizontal vuelve a vertical en vez de cerrar el reproductor
+        if (isLandscape()) {
+            exitFullscreen();
+            return;
+        }
+
+        super.onBackPressed();
+    }
+
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
 
         // Girar no recrea la Activity (configChanges): hay que mostrar u ocultar las barras a mano
-        if (newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+        boolean landscape = newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE;
+        applyLayoutForOrientation(landscape);
+
+        if (landscape) {
             applyBarsForOrientation();
+            ViewCompat.requestApplyInsets(findViewById(android.R.id.content));
         } else {
+            applyBarsForOrientation(); // solo restablece el modo de recorte
             restoreSystemBars(this);
+            ViewCompat.requestApplyInsets(findViewById(android.R.id.content));
+
+            if (mReleaseOrientationLock) {
+                // Ya en vertical: de nuevo que siga al sensor
+                mReleaseOrientationLock = false;
+                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+            }
         }
     }
 
@@ -205,22 +328,25 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
 
     @Override
     public void updateSuggestions(VideoGroup group) {
+        mAdapter.updateSuggestions(group);
     }
 
     @Override
     public void removeSuggestions(VideoGroup group) {
+        mAdapter.removeSuggestions(group);
     }
 
     @Override
     public int getSuggestionsIndex(VideoGroup group) {
-        return 0;
+        return mAdapter.getSuggestionsIndex(group);
     }
 
     @Override
     public VideoGroup getSuggestionsByIndex(int index) {
-        return null;
+        return mAdapter.getSuggestionsByIndex(index);
     }
 
+    // Sin foco de control remoto en móvil
     @Override
     public void focusSuggestedItem(int index) {
     }
@@ -231,23 +357,27 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
 
     @Override
     public void resetSuggestedPosition() {
+        mList.scrollToPosition(0);
     }
 
     @Override
     public boolean isSuggestionsEmpty() {
-        return true;
+        return mAdapter.isSuggestionsEmpty();
     }
 
     @Override
     public void clearSuggestions() {
+        mAdapter.clearSuggestions();
     }
 
     @Override
     public void showSuggestions(boolean show) {
+        // Las sugerencias siempre están en la lista inferior
     }
 
     @Override
     public boolean isSuggestionsShown() {
+        // Siempre falso: SuggestionsController no recarga las sugerencias de un video nuevo si cree que el usuario las está viendo
         return false;
     }
 
@@ -283,15 +413,17 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
 
     @Override
     public int getButtonState(int buttonId) {
-        return -1;
+        return mAdapter.getButtonState(buttonId);
     }
 
     @Override
     public void setButtonState(int buttonId, int buttonState) {
+        mAdapter.setButtonState(buttonId, buttonState);
     }
 
     @Override
     public void setChannelIcon(String iconUrl) {
+        mAdapter.setChannelIcon(iconUrl);
     }
 
     @Override
@@ -316,6 +448,7 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
 
     @Override
     public void setTitle(String title) {
+        mAdapter.setTitle(title);
     }
 
     @Override
@@ -352,6 +485,7 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
     @Override
     public void setVideo(Video item) {
         mVideo = item;
+        mAdapter.setVideo(item);
 
         if (mExoPlayerController != null) {
             mExoPlayerController.setVideo(mVideo);

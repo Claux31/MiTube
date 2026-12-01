@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fondo de miniatura con esquinas de 8dp; con clipToOutline también recorta la imagen -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#272727" />
+    <corners android:radius="8dp" />
+</shape>

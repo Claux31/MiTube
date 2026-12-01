@@ -13,8 +13,23 @@ public class RatioFrameLayout extends FrameLayout {
         super(context, attrs);
     }
 
+    private boolean mRatioEnabled = true;
+
+    /** Falso: usa el alto que dé el padre (reproductor en horizontal). */
+    public void setRatioEnabled(boolean enabled) {
+        if (mRatioEnabled != enabled) {
+            mRatioEnabled = enabled;
+            requestLayout();
+        }
+    }
+
     @Override
     protected void onMeasure(int widthSpec, int heightSpec) {
+        if (!mRatioEnabled) {
+            super.onMeasure(widthSpec, heightSpec);
+            return;
+        }
+
         int width = MeasureSpec.getSize(widthSpec);
         super.onMeasure(widthSpec,
                 MeasureSpec.makeMeasureSpec(width * 9 / 16, MeasureSpec.EXACTLY));
