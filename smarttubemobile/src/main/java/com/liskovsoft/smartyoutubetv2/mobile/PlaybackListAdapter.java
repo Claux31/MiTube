@@ -35,6 +35,8 @@ class PlaybackListAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> 
         void onVideoClicked(Video video);
 
         void onVideoLongClicked(Video video);
+
+        void onChatClicked();
     }
 
     private static final int TYPE_INFO = 0;
@@ -82,6 +84,9 @@ class PlaybackListAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> 
     private int mLikeState = PlayerUI.BUTTON_OFF;
     private int mDislikeState = PlayerUI.BUTTON_OFF;
     private int mSubscribeState = PlayerUI.BUTTON_OFF;
+    // Chat en vivo: el video lo tiene (ChatController avisa por setButtonState) y la hoja está oculta
+    private boolean mChatAvailable;
+    private boolean mChatSheetShown;
 
     PlaybackListAdapter(int thumbWidth, Listener listener) {
         mThumbWidth = thumbWidth;
@@ -99,6 +104,7 @@ class PlaybackListAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> 
         if (!TextUtils.equals(key, mVideoKey)) {
             mVideoKey = key;
             mDescriptionExpanded = false;
+            mChatAvailable = false; // el siguiente video avisará si trae chat
             rebuild();
         } else {
             notifyItemChanged(0);
@@ -136,6 +142,15 @@ class PlaybackListAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> 
     }
 
     void setButtonState(int buttonId, int state) {
+        if (buttonId == R.id.action_chat) {
+            boolean available = state != PlayerUI.BUTTON_DISABLED;
+            if (available != mChatAvailable) {
+                mChatAvailable = available;
+                notifyItemChanged(0);
+            }
+            return;
+        }
+
         if (getButtonState(buttonId) == state) {
             return;
         }
@@ -151,6 +166,14 @@ class PlaybackListAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> 
         }
 
         notifyItemChanged(0);
+    }
+
+    /** La hoja del chat se muestra u oculta: la acción de reabrir solo aparece mientras está oculta. */
+    void setChatSheetShown(boolean shown) {
+        if (mChatSheetShown != shown) {
+            mChatSheetShown = shown;
+            notifyItemChanged(0);
+        }
     }
 
     // ---- Sugerencias ----
@@ -437,6 +460,7 @@ class PlaybackListAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> 
         final TextView channelSubs;
         final TextView subscribe;
         final View chaptersBox;
+        final View chatRow;
 
         InfoHolder(View view) {
             super(view);
@@ -456,6 +480,8 @@ class PlaybackListAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> 
             channelSubs = view.findViewById(R.id.info_channel_subs);
             subscribe = view.findViewById(R.id.info_subscribe);
             chaptersBox = view.findViewById(R.id.info_chapters_box);
+            chatRow = view.findViewById(R.id.info_chat_row);
+            view.findViewById(R.id.info_action_chat).setOnClickListener(v -> mListener.onChatClicked());
 
             RecyclerView chapters = view.findViewById(R.id.info_chapters);
             chapters.setLayoutManager(new LinearLayoutManager(view.getContext(), LinearLayoutManager.HORIZONTAL, false));
@@ -515,6 +541,7 @@ class PlaybackListAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> 
             subscribe.setVisibility(hasAuthor ? View.VISIBLE : View.INVISIBLE);
 
             chaptersBox.setVisibility(mChapters.isEmpty() ? View.GONE : View.VISIBLE);
+            chatRow.setVisibility(mChatAvailable && !mChatSheetShown ? View.VISIBLE : View.GONE);
         }
 
         // Descripción plegable: el chevron solo existe si el video trae descripción

@@ -22,10 +22,19 @@
             app:show_buffering="when_playing" />
     </com.liskovsoft.smartyoutubetv2.mobile.RatioFrameLayout>
 
-    <androidx.recyclerview.widget.RecyclerView
-        android:id="@+id/playback_list"
+    <!-- La hoja del chat en vivo se superpone a la lista -->
+    <FrameLayout
+        android:id="@+id/playback_bottom"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1"
-        android:clipToPadding="false" />
+        android:layout_weight="1">
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/playback_list"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false" />
+
+        <include layout="@layout/view_live_chat" />
+    </FrameLayout>
 </LinearLayout>

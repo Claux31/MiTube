@@ -27,6 +27,7 @@ import com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo;
 import com.liskovsoft.sharedutils.mylogger.Log;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.VideoGroup;
+import com.liskovsoft.smartyoutubetv2.common.app.models.playback.manager.PlayerUI;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.ChatReceiver;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.SeekBarSegment;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.PlaybackPresenter;
@@ -64,6 +65,11 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
     // Tras salir de pantalla completa se suelta el bloqueo de orientación en cuanto llega el giro a vertical
     private boolean mReleaseOrientationLock;
     private ShortsController mShorts;
+    // Chat en vivo (solo lectura): receptor activo, hoja y si el usuario la cerró con la X
+    private ChatReceiver mChatReceiver;
+    private ChatAdapter mChatAdapter;
+    private View mChatSheet;
+    private boolean mChatClosedByUser;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -106,6 +112,17 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
             public void onVideoLongClicked(Video video) {
                 mPlaybackPresenter.onSuggestionItemLongClicked(video);
             }
+
+            @Override
+            public void onChatClicked() {
+                if (mChatReceiver != null) {
+                    mChatClosedByUser = false;
+                    updateChatSheet();
+                } else {
+                    // Sin receptor el chat está apagado (PlayerData.isLiveChatEnabled viene falso por defecto): se activa como el botón de TV
+                    mPlaybackPresenter.onButtonClicked(R.id.action_chat, PlayerUI.BUTTON_OFF);
+                }
+            }
         });
         mList.setLayoutManager(new LinearLayoutManager(this));
         mList.setAdapter(mAdapter);
@@ -113,6 +130,17 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
         if (mList.getItemAnimator() instanceof SimpleItemAnimator) {
             ((SimpleItemAnimator) mList.getItemAnimator()).setSupportsChangeAnimations(false);
         }
+
+        mChatSheet = findViewById(R.id.live_chat_sheet);
+        mChatAdapter = new ChatAdapter();
+        RecyclerView chatList = findViewById(R.id.live_chat_list);
+        chatList.setLayoutManager(new LinearLayoutManager(this));
+        chatList.setAdapter(mChatAdapter);
+        chatList.setItemAnimator(null); // mensajes rápidos: sin animaciones
+        findViewById(R.id.live_chat_close).setOnClickListener(v -> {
+            mChatClosedByUser = true; // sigue recibiendo mensajes
+            updateChatSheet();
+        });
 
         mFullscreenButton.setOnClickListener(v -> toggleFullscreen());
         mShorts = new ShortsController(this, mPlayerView, mVideoBox, mList, mFullscreenButton);
@@ -255,6 +283,16 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
         applyLayoutForOrientation(isLandscape());
     }
 
+    /**
+     * La hoja se ve solo con receptor, en vertical, sin Shorts y si el usuario no la cerró.
+     * En horizontal se oculta y al volver a vertical reaparece (mChatClosedByUser no cambia).
+     */
+    private void updateChatSheet() {
+        boolean show = mChatReceiver != null && !mChatClosedByUser && !isLandscape() && !(mShorts != null && mShorts.isActive());
+        mChatSheet.setVisibility(show ? View.VISIBLE : View.GONE);
+        mAdapter.setChatSheetShown(show);
+    }
+
     private void toggleFullscreen() {
         if (isLandscape()) {
             exitFullscreen();
@@ -286,6 +324,7 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
         // Girar no recrea la Activity (configChanges): hay que mostrar u ocultar las barras a mano
         boolean landscape = newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE;
         applyLayoutForOrientation(landscape);
+        updateChatSheet();
 
         if (landscape) {
             applyBarsForOrientation();
@@ -481,6 +520,19 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
 
     @Override
     public void setChatReceiver(ChatReceiver chatReceiver) {
+        if (mChatReceiver == chatReceiver) {
+            return;
+        }
+        if (mChatReceiver != null) {
+            mChatReceiver.setCallback(null);
+        }
+        mChatReceiver = chatReceiver;
+        mChatAdapter.clear();
+        mChatClosedByUser = false;
+        if (chatReceiver != null) {
+            chatReceiver.setCallback(item -> mChatAdapter.add(item));
+        }
+        updateChatSheet();
     }
 
     @Override
@@ -502,6 +554,7 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
         mVideo = item;
         mAdapter.setVideo(item);
         mShorts.onVideo(item);
+        updateChatSheet(); // si entró o salió del modo Shorts
 
         if (mExoPlayerController != null) {
             mExoPlayerController.setVideo(mVideo);

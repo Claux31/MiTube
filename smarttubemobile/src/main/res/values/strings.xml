@@ -29,4 +29,6 @@
     <string name="shorts_share">Compartir</string>
     <string name="shorts_subscribe">Suscribirse</string>
     <string name="shorts_subscribed">Suscrito</string>
+    <string name="live_chat_title">Chat en vivo</string>
+    <string name="live_chat_close">Cerrar chat</string>
 </resources>
