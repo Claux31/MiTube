@@ -261,10 +261,22 @@ public class MobileAppDialogActivity extends MotherActivity implements AppDialog
     private void addRadioList(OptionCategory category) {
         List<RadioButton> buttons = new ArrayList<>();
 
+        // AccountSettingsPresenter marca «Ninguna» siempre (isSelected=true) y además la cuenta activa.
+        // Como los RadioButton van sueltos (sin RadioGroup), quedaban dos marcados: gana el último seleccionado.
+        int lastSelected = -1;
+        int i = 0;
+        for (OptionItem item : category.options) {
+            if (item.isSelected()) {
+                lastSelected = i;
+            }
+            i++;
+        }
+
+        i = 0;
         for (OptionItem item : category.options) {
             RadioButton radio = new RadioButton(this);
             radio.setText(withDescription(item));
-            radio.setChecked(item.isSelected());
+            radio.setChecked(i++ == lastSelected);
             styleItem(radio);
             radio.setOnClickListener(v -> {
                 // Como en TV: el elegido recibe onSelect(true); el callback puede cerrar el diálogo
