@@ -63,6 +63,7 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
     private PlaybackListAdapter mAdapter;
     // Tras salir de pantalla completa se suelta el bloqueo de orientación en cuanto llega el giro a vertical
     private boolean mReleaseOrientationLock;
+    private ShortsController mShorts;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -114,6 +115,7 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
         }
 
         mFullscreenButton.setOnClickListener(v -> toggleFullscreen());
+        mShorts = new ShortsController(this, mPlayerView, mVideoBox, mList, mFullscreenButton);
         applyLayoutForOrientation(isLandscape());
 
         // Mientras se reproduce, la pantalla no se apaga
@@ -150,6 +152,7 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
         // Sin esto ViewManager no sabe que esta pantalla está arriba
         getViewManager().addTop(this);
         mPlaybackPresenter.onViewResumed();
+        mShorts.onResume();
     }
 
     @Override
@@ -157,6 +160,7 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
         super.onPause();
 
         mPlaybackPresenter.onViewPaused();
+        mShorts.onPause();
     }
 
     @Override
@@ -234,12 +238,21 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
      * Horizontal: solo el video a pantalla completa. Vertical: video 16:9 y lista debajo.
      */
     private void applyLayoutForOrientation(boolean landscape) {
+        if (mShorts != null && mShorts.isActive()) {
+            mShorts.applyLayout(); // modo Shorts: siempre a pantalla completa
+            return;
+        }
         mList.setVisibility(landscape ? View.GONE : View.VISIBLE);
         mVideoBox.setRatioEnabled(!landscape);
         ViewGroup.LayoutParams params = mVideoBox.getLayoutParams();
         params.height = landscape ? ViewGroup.LayoutParams.MATCH_PARENT : ViewGroup.LayoutParams.WRAP_CONTENT;
         mVideoBox.setLayoutParams(params);
         mFullscreenButton.setImageResource(landscape ? R.drawable.ic_fullscreen_exit : R.drawable.ic_fullscreen);
+    }
+
+    /** Lo llama ShortsController al salir del modo Shorts. */
+    void restoreNormalLayout() {
+        applyLayoutForOrientation(isLandscape());
     }
 
     private void toggleFullscreen() {
@@ -419,11 +432,13 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
     @Override
     public void setButtonState(int buttonId, int buttonState) {
         mAdapter.setButtonState(buttonId, buttonState);
+        mShorts.onStateChanged(null);
     }
 
     @Override
     public void setChannelIcon(String iconUrl) {
         mAdapter.setChannelIcon(iconUrl);
+        mShorts.onStateChanged(iconUrl);
     }
 
     @Override
@@ -486,6 +501,7 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
     public void setVideo(Video item) {
         mVideo = item;
         mAdapter.setVideo(item);
+        mShorts.onVideo(item);
 
         if (mExoPlayerController != null) {
             mExoPlayerController.setVideo(mVideo);
