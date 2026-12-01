@@ -1,10 +1,15 @@
 package com.liskovsoft.smartyoutubetv2.mobile;
 
+import android.content.res.ColorStateList;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.util.TypedValue;
+import android.view.Gravity;
 import android.text.TextUtils;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.CheckBox;
 import android.widget.CompoundButton;
 import android.widget.LinearLayout;
@@ -94,20 +99,42 @@ public class MobileAppDialogActivity extends MotherActivity implements AppDialog
         finishReally();
     }
 
+    private static final int COLOR_SHEET = 0xFF212121;
+    private static final int COLOR_TEXT = 0xFFF1F1F1;
+    private static final int COLOR_TEXT_DIM = 0xFFAAAAAA;
+    private static final int COLOR_ACCENT = 0xFF3EA6FF;
+
+    /**
+     * Hoja oscura anclada abajo con esquinas superiores redondeadas; el resto de la pantalla queda atenuado
+     * (tema translúcido) y tocarlo cierra el diálogo.
+     */
     private View buildLayout() {
-        int pad = dp(20);
+        FrameLayout outer = new FrameLayout(this);
+        outer.setOnClickListener(v -> finish());
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(false);
+        float r = dp(12);
+        GradientDrawable sheet = new GradientDrawable();
+        sheet.setColor(COLOR_SHEET);
+        sheet.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
+        scroll.setBackground(sheet);
+        // Para que tocar la hoja no cierre el diálogo
+        scroll.setOnClickListener(v -> { });
+        FrameLayout.LayoutParams sp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
+        outer.addView(scroll, sp);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(pad, pad, pad, pad);
+        root.setPadding(0, dp(8), 0, dp(8));
         scroll.addView(root, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         mTitleView = new TextView(this);
-        mTitleView.setTextAppearance(this, R.style.TextAppearance_Mobile_Headline);
-        mTitleView.setPadding(0, 0, 0, dp(8));
+        mTitleView.setTextColor(COLOR_TEXT);
+        mTitleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        mTitleView.setTypeface(Typeface.DEFAULT_BOLD);
+        mTitleView.setPadding(dp(24), dp(12), dp(24), dp(12));
         mTitleView.setVisibility(View.GONE);
         root.addView(mTitleView);
 
@@ -115,15 +142,42 @@ public class MobileAppDialogActivity extends MotherActivity implements AppDialog
         mContent.setOrientation(LinearLayout.VERTICAL);
         root.addView(mContent);
 
-        Button close = new Button(this);
+        root.addView(divider());
+        TextView close = new TextView(this);
         close.setText(R.string.mobile_dialog_close);
+        styleItem(close);
+        close.setGravity(Gravity.CENTER_VERTICAL);
         close.setOnClickListener(v -> finish());
-        LinearLayout.LayoutParams closeParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        closeParams.topMargin = dp(12);
-        root.addView(close, closeParams);
+        root.addView(close, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        return scroll;
+        return outer;
+    }
+
+    private View divider() {
+        View v = new View(this);
+        v.setBackgroundColor(0x1FFFFFFF);
+        v.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1) / 2)));
+        return v;
+    }
+
+    /** Estilo común de fila: 48dp mínimo, texto claro 15sp, padding lateral 24dp y ripple. */
+    private void styleItem(TextView t) {
+        t.setTextColor(COLOR_TEXT);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        t.setMinHeight(dp(48));
+        t.setPadding(dp(24), dp(8), dp(24), dp(8));
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        TypedValue tv = new TypedValue();
+        if (getTheme().resolveAttribute(android.R.attr.selectableItemBackground, tv, true)) {
+            t.setBackgroundResource(tv.resourceId);
+        }
+        if (t instanceof CompoundButton) {
+            // Casilla/radio visibles en oscuro: acento azul marcado, gris claro sin marcar
+            ColorStateList tint = new ColorStateList(
+                    new int[][]{{android.R.attr.state_checked}, {}},
+                    new int[]{COLOR_ACCENT, COLOR_TEXT_DIM});
+            ((CompoundButton) t).setButtonTintList(tint);
+        }
     }
 
     @Override
@@ -172,8 +226,9 @@ public class MobileAppDialogActivity extends MotherActivity implements AppDialog
         if (!titleAlreadyShown && !TextUtils.isEmpty(category.title)) {
             TextView header = new TextView(this);
             header.setText(category.title);
-            header.setTextAppearance(this, R.style.TextAppearance_Mobile_Caption);
-            header.setPadding(0, dp(12), 0, dp(4));
+            header.setTextColor(COLOR_TEXT_DIM);
+            header.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            header.setPadding(dp(24), dp(12), dp(24), dp(4));
             mContent.addView(header);
         }
 
@@ -210,7 +265,7 @@ public class MobileAppDialogActivity extends MotherActivity implements AppDialog
             RadioButton radio = new RadioButton(this);
             radio.setText(withDescription(item));
             radio.setChecked(item.isSelected());
-            radio.setMinHeight(dp(48));
+            styleItem(radio);
             radio.setOnClickListener(v -> {
                 // Como en TV: el elegido recibe onSelect(true); el callback puede cerrar el diálogo
                 item.onSelect(true);
@@ -230,7 +285,7 @@ public class MobileAppDialogActivity extends MotherActivity implements AppDialog
         CheckBox check = new CheckBox(this);
         check.setText(withDescription(item));
         check.setChecked(item.isSelected());
-        check.setMinHeight(dp(48));
+        styleItem(check);
         check.setOnCheckedChangeListener((CompoundButton button, boolean isChecked) -> {
             // Como en TV: los radio asociados se apagan al marcar este
             if (isChecked) {
@@ -249,7 +304,8 @@ public class MobileAppDialogActivity extends MotherActivity implements AppDialog
     }
 
     private void addButtonItem(OptionItem item) {
-        Button button = new Button(this);
+        TextView button = new TextView(this);
+        styleItem(button);
         button.setText(item.getTitle());
         button.setOnClickListener(v -> item.onSelect(true));
         mContent.addView(button);
@@ -258,9 +314,8 @@ public class MobileAppDialogActivity extends MotherActivity implements AppDialog
     private void addTextItem(OptionItem item) {
         TextView text = new TextView(this);
         text.setText(withDescription(item));
-        text.setTextAppearance(this, R.style.TextAppearance_Mobile_Body);
-        text.setMinHeight(dp(48));
-        text.setPadding(0, dp(8), 0, dp(8));
+        styleItem(text);
+        text.setBackground(null);
         mContent.addView(text);
     }
 

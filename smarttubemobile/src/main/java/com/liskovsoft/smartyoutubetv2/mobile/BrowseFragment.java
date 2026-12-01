@@ -28,6 +28,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.bumptech.glide.Glide;
 import com.bumptech.glide.load.engine.DiskCacheStrategy;
+import com.liskovsoft.googlecommon.common.helpers.ServiceHelper;
 
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.BrowseSection;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.SettingsGroup;
@@ -38,6 +39,8 @@ import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.BrowsePresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.settings.AccountSettingsPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.views.BrowseView;
+import com.liskovsoft.mediaserviceinterfaces.oauth.Account;
+import com.liskovsoft.smartyoutubetv2.common.misc.MediaServiceManager;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -49,8 +52,6 @@ import java.util.List;
  */
 public class BrowseFragment extends Fragment implements BrowseView {
     private static final String TAG = BrowseFragment.class.getSimpleName();
-    private static final int THUMB_WIDTH_DP = 160;
-    private static final int THUMB_HEIGHT_DP = 90;
     private BrowsePresenter mBrowsePresenter;
     private final List<BrowseSection> mSections = new ArrayList<>();
     private final List<Video> mVideos = new ArrayList<>();
@@ -66,6 +67,16 @@ public class BrowseFragment extends Fragment implements BrowseView {
     private LinearLayout mBottomBar;
     private RecyclerView mDrawerList;
     private OnBackPressedCallback mBackCallback;
+    private ImageView mAccountButton;
+    // Cuenta conectada (null = sin sesión). Alimenta el botón de la barra y la cabecera del menú lateral.
+    private Account mAccount;
+    private String mAccountKey = "";
+    private final MediaServiceManager.AccountChangeListener mAccountListener = account -> {
+        View v = mAccountButton;
+        if (v != null) {
+            v.post(this::refreshAccount); // el aviso puede llegar desde otro hilo
+        }
+    };
     // Ids de las secciones de la barra inferior, en su orden. El resto va al menú lateral.
     private static final int[] BOTTOM_BAR_IDS = {
             MediaGroup.TYPE_HOME, MediaGroup.TYPE_SHORTS, MediaGroup.TYPE_SUBSCRIPTIONS, MediaGroup.TYPE_HISTORY};
@@ -116,8 +127,10 @@ public class BrowseFragment extends Fragment implements BrowseView {
 
         root.findViewById(R.id.menu_button).setOnClickListener(v -> mDrawer.openDrawer(GravityCompat.START));
         // Cuenta: el diálogo de ajustes de cuenta de :common (elegir cuenta, iniciar y cerrar sesión)
-        root.findViewById(R.id.account_button).setOnClickListener(v ->
-                AccountSettingsPresenter.instance(requireActivity()).show());
+        mAccountButton = root.findViewById(R.id.account_button);
+        mAccountButton.setOnClickListener(v -> openAccountDialog());
+        refreshAccount();
+        MediaServiceManager.instance().addAccountListener(mAccountListener);
 
         // Atrás en la pantalla principal, como la app de YouTube: fuera de Inicio vuelve a Inicio; en Inicio
         // pide confirmar con un segundo atrás. Se registra antes que el del menú para que este tenga prioridad
@@ -205,6 +218,8 @@ public class BrowseFragment extends Fragment implements BrowseView {
     public void onDestroyView() {
         super.onDestroyView();
 
+        MediaServiceManager.instance().removeAccountListener(mAccountListener);
+        mAccountButton = null;
         mLastFocusedSectionId = -1; // la vista nueva tiene que volver a pedir su sección
         mDrawer = null;
         mBottomBar = null;
@@ -233,6 +248,9 @@ public class BrowseFragment extends Fragment implements BrowseView {
     public void onResume() {
         super.onResume();
 
+        // Al volver del inicio de sesión o del diálogo de cuenta
+        refreshAccount();
+
         if (mBrowsePresenter != null && !mIsFragmentCreated) {
             mBrowsePresenter.onViewResumed();
         }
@@ -255,6 +273,50 @@ public class BrowseFragment extends Fragment implements BrowseView {
 
         if (mBrowsePresenter != null) {
             mBrowsePresenter.onViewDestroyed();
+        }
+    }
+
+    // ---- Cuenta ----
+
+    private void openAccountDialog() {
+        AccountSettingsPresenter.instance(requireActivity()).show();
+    }
+
+    /**
+     * Lee la cuenta seleccionada (solo memoria en AccountManager, no toca red ni disco) y actualiza
+     * el botón de la barra superior y la cabecera del menú lateral.
+     */
+    private void refreshAccount() {
+        if (mAccountButton == null || !isAdded()) {
+            return;
+        }
+
+        Account account = MediaServiceManager.instance().getSelectedAccount();
+        boolean hasAccount = account != null && !account.isEmpty();
+        String oldKey = mAccountKey;
+        mAccount = hasAccount ? account : null;
+        String url = hasAccount ? account.getAvatarImageUrl() : null;
+        String name = hasAccount ? account.getName() : null;
+        mAccountKey = hasAccount ? name + "|" + url + "|" + account.getEmail() : "";
+
+        if (TextUtils.isEmpty(url)) {
+            Glide.with(mAccountButton).clear(mAccountButton);
+            mAccountButton.setPadding(dp(10), dp(10), dp(10), dp(10)); // ícono de 28dp
+            mAccountButton.setImageResource(R.drawable.ic_account);
+        } else {
+            mAccountButton.setPadding(dp(8), dp(8), dp(8), dp(8)); // avatar de 32dp
+            Glide.with(mAccountButton)
+                    .load(url)
+                    .override(dp(32), dp(32))
+                    .circleCrop()
+                    .diskCacheStrategy(DiskCacheStrategy.ALL)
+                    .into(mAccountButton);
+        }
+        mAccountButton.setContentDescription(TextUtils.isEmpty(name) ? getString(R.string.mobile_account) : name);
+
+        // La cabecera del menú solo se reconstruye si cambió algo visible
+        if (mDrawerAdapter != null && !mAccountKey.equals(oldKey)) {
+            mDrawerAdapter.notifyDataSetChanged();
         }
     }
 
@@ -346,12 +408,12 @@ public class BrowseFragment extends Fragment implements BrowseView {
         item.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
 
         ImageView icon = new ImageView(requireContext());
-        loadSectionIcon(icon, section);
-        item.addView(icon, new LinearLayout.LayoutParams(dp(24), dp(24)));
+        loadSectionIcon(icon, section, 28);
+        item.addView(icon, new LinearLayout.LayoutParams(dp(28), dp(28)));
 
         TextView title = new TextView(requireContext());
         title.setText(sectionTitle(section));
-        title.setTextSize(11);
+        title.setTextSize(12);
         title.setMaxLines(1);
         title.setEllipsize(TextUtils.TruncateAt.END);
         title.setGravity(Gravity.CENTER);
@@ -376,7 +438,7 @@ public class BrowseFragment extends Fragment implements BrowseView {
      * Ícono de la sección: recurso propio, si no URL con Glide, si no sin ícono.
      * Los recursos se tiñen (son monocromos, ver tintIcon); los de URL (canales, listas) se dejan a color.
      */
-    private void loadSectionIcon(ImageView view, BrowseSection section) {
+    private void loadSectionIcon(ImageView view, BrowseSection section, int sizeDp) {
         if (section.getResId() > 0) {
             Glide.with(view).clear(view);
             view.setImageResource(section.getResId());
@@ -386,7 +448,7 @@ public class BrowseFragment extends Fragment implements BrowseView {
             view.setVisibility(View.VISIBLE);
             Glide.with(view)
                     .load(section.getIconUrl())
-                    .override(dp(24), dp(24))
+                    .override(dp(sizeDp), dp(sizeDp))
                     .circleCrop()
                     .diskCacheStrategy(DiskCacheStrategy.ALL)
                     .into(view);
@@ -684,7 +746,10 @@ public class BrowseFragment extends Fragment implements BrowseView {
 
     // ---- Adaptadores ----
 
-    private class DrawerAdapter extends RecyclerView.Adapter<DrawerAdapter.Holder> {
+    private class DrawerAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
+        private static final int TYPE_HEADER = 0;
+        private static final int TYPE_SECTION = 1;
+
         class Holder extends RecyclerView.ViewHolder {
             final ImageView icon;
             final TextView title;
@@ -696,22 +761,48 @@ public class BrowseFragment extends Fragment implements BrowseView {
             }
         }
 
+        class HeaderHolder extends RecyclerView.ViewHolder {
+            final ImageView avatar;
+            final TextView name;
+            final TextView email;
+
+            HeaderHolder(View view, ImageView avatar, TextView name, TextView email) {
+                super(view);
+                this.avatar = avatar;
+                this.name = name;
+                this.email = email;
+            }
+        }
+
+        private boolean hasHeader() {
+            return mAccount != null;
+        }
+
+        @Override
+        public int getItemViewType(int position) {
+            return hasHeader() && position == 0 ? TYPE_HEADER : TYPE_SECTION;
+        }
+
         @NonNull
         @Override
-        public Holder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+        public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+            if (viewType == TYPE_HEADER) {
+                return createHeader(parent);
+            }
+
             LinearLayout item = new LinearLayout(parent.getContext());
             item.setOrientation(LinearLayout.HORIZONTAL);
             item.setGravity(Gravity.CENTER_VERTICAL);
             item.setPadding(dp(16), 0, dp(16), 0);
-            item.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
+            item.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56)));
 
             ImageView icon = new ImageView(parent.getContext());
-            LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(24), dp(24));
-            iconParams.setMarginEnd(dp(20));
+            LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(28), dp(28));
+            iconParams.setMarginEnd(dp(24));
             item.addView(icon, iconParams);
 
             TextView title = new TextView(parent.getContext());
-            title.setTextSize(14);
+            title.setTextSize(15);
             title.setMaxLines(1);
             title.setEllipsize(TextUtils.TruncateAt.END);
             item.addView(title);
@@ -719,83 +810,135 @@ public class BrowseFragment extends Fragment implements BrowseView {
             return new Holder(item, icon, title);
         }
 
+        /** Cabecera de cuenta: avatar 40dp + nombre y correo; tocarla abre el diálogo de cuenta. */
+        private HeaderHolder createHeader(ViewGroup parent) {
+            LinearLayout item = new LinearLayout(parent.getContext());
+            item.setOrientation(LinearLayout.HORIZONTAL);
+            item.setGravity(Gravity.CENTER_VERTICAL);
+            item.setPadding(dp(16), dp(12), dp(16), dp(12));
+            item.setBackgroundResource(selectableBackground());
+            item.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            ImageView avatar = new ImageView(parent.getContext());
+            LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(dp(40), dp(40));
+            ap.setMarginEnd(dp(16));
+            item.addView(avatar, ap);
+
+            LinearLayout texts = new LinearLayout(parent.getContext());
+            texts.setOrientation(LinearLayout.VERTICAL);
+            TextView name = new TextView(parent.getContext());
+            name.setTextSize(15);
+            name.setTextColor(NAV_TEXT);
+            name.setTypeface(null, Typeface.BOLD);
+            name.setMaxLines(1);
+            name.setEllipsize(TextUtils.TruncateAt.END);
+            texts.addView(name);
+            TextView email = new TextView(parent.getContext());
+            email.setTextSize(13);
+            email.setTextColor(NAV_TEXT_DIM);
+            email.setMaxLines(1);
+            email.setEllipsize(TextUtils.TruncateAt.END);
+            texts.addView(email);
+            item.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            item.setOnClickListener(v -> openAccountDialog());
+            return new HeaderHolder(item, avatar, name, email);
+        }
+
         @Override
-        public void onBindViewHolder(@NonNull Holder holder, int position) {
-            final BrowseSection section = mDrawerSections.get(position);
+        public void onBindViewHolder(@NonNull RecyclerView.ViewHolder viewHolder, int position) {
+            if (viewHolder instanceof HeaderHolder) {
+                bindHeader((HeaderHolder) viewHolder);
+                return;
+            }
+
+            Holder holder = (Holder) viewHolder;
+            final BrowseSection section = mDrawerSections.get(position - (hasHeader() ? 1 : 0));
             boolean selected = section.getId() == mSelectedSectionId;
 
             holder.title.setText(sectionTitle(section));
             holder.title.setTextColor(selected ? NAV_TEXT : NAV_TEXT_DIM);
             holder.title.setTypeface(null, selected ? Typeface.BOLD : Typeface.NORMAL);
             holder.itemView.setBackgroundColor(selected ? 0xFF272727 : 0);
-            loadSectionIcon(holder.icon, section);
+            boolean avatar = section.getResId() <= 0;
+            LinearLayout.LayoutParams ip = (LinearLayout.LayoutParams) holder.icon.getLayoutParams();
+            ip.width = ip.height = dp(avatar ? 32 : 28);
+            ip.setMarginEnd(dp(avatar ? 20 : 24)); // el texto queda alineado con ambos tamaños
+            holder.icon.setLayoutParams(ip);
+            loadSectionIcon(holder.icon, section, 32);
             tintIcon(holder.icon, section, selected ? NAV_TEXT : NAV_TEXT_DIM);
             holder.itemView.setOnClickListener(v -> onSectionTapped(section.getId()));
         }
 
+        private void bindHeader(HeaderHolder h) {
+            Account account = mAccount;
+            if (account == null) {
+                return;
+            }
+
+            h.name.setText(account.getName());
+            String email = account.getEmail();
+            h.email.setText(email);
+            h.email.setVisibility(TextUtils.isEmpty(email) ? View.GONE : View.VISIBLE);
+
+            if (TextUtils.isEmpty(account.getAvatarImageUrl())) {
+                Glide.with(h.avatar).clear(h.avatar);
+                h.avatar.setImageResource(R.drawable.ic_account);
+            } else {
+                Glide.with(h.avatar)
+                        .load(account.getAvatarImageUrl())
+                        .override(dp(40), dp(40))
+                        .circleCrop()
+                        .diskCacheStrategy(DiskCacheStrategy.ALL)
+                        .into(h.avatar);
+            }
+        }
+
         @Override
-        public void onViewRecycled(@NonNull Holder holder) {
+        public void onViewRecycled(@NonNull RecyclerView.ViewHolder holder) {
             super.onViewRecycled(holder);
-            Glide.with(holder.icon).clear(holder.icon);
+            if (holder instanceof Holder) {
+                Glide.with(((Holder) holder).icon).clear(((Holder) holder).icon);
+            } else if (holder instanceof HeaderHolder) {
+                Glide.with(((HeaderHolder) holder).avatar).clear(((HeaderHolder) holder).avatar);
+            }
         }
 
         @Override
         public int getItemCount() {
-            return mDrawerSections.size();
+            return mDrawerSections.size() + (hasHeader() ? 1 : 0);
         }
     }
 
     private class VideoAdapter extends RecyclerView.Adapter<VideoAdapter.Holder> {
+        // Tamaño de la miniatura para Glide: ancho de pantalla, 16:9. Se calcula una vez.
+        private final int mThumbWidth = getResources().getDisplayMetrics().widthPixels;
+        private final int mThumbHeight = mThumbWidth * 9 / 16;
+
         class Holder extends RecyclerView.ViewHolder {
             final ImageView thumb;
             final TextView title;
             final TextView subtitle;
+            final TextView badge;
+            final ProgressBar progress;
+            final View more;
 
-            Holder(View view, ImageView thumb, TextView title, TextView subtitle) {
+            Holder(View view) {
                 super(view);
-                this.thumb = thumb;
-                this.title = title;
-                this.subtitle = subtitle;
+                thumb = view.findViewById(R.id.video_thumb);
+                title = view.findViewById(R.id.video_title);
+                subtitle = view.findViewById(R.id.video_subtitle);
+                badge = view.findViewById(R.id.video_badge);
+                progress = view.findViewById(R.id.video_progress);
+                more = view.findViewById(R.id.video_more);
             }
         }
 
         @NonNull
         @Override
         public Holder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-            // Fila: miniatura 16:9 a la izquierda + título y subtítulo a la derecha
-            LinearLayout item = new LinearLayout(parent.getContext());
-            item.setOrientation(LinearLayout.HORIZONTAL);
-            item.setPadding(dp(12), dp(8), dp(12), dp(8));
-            item.setLayoutParams(new RecyclerView.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-            ImageView thumb = new ImageView(parent.getContext());
-            thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            thumb.setBackgroundColor(0xFF222222); // fondo mientras carga
-            item.addView(thumb, new LinearLayout.LayoutParams(dp(THUMB_WIDTH_DP), dp(THUMB_HEIGHT_DP)));
-
-            LinearLayout texts = new LinearLayout(parent.getContext());
-            texts.setOrientation(LinearLayout.VERTICAL);
-            texts.setPadding(dp(12), 0, 0, 0);
-            item.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-            TextView title = new TextView(parent.getContext());
-            title.setTextSize(15);
-            title.setTextColor(NAV_TEXT);
-            title.setTypeface(null, Typeface.BOLD);
-            title.setMaxLines(3);
-            title.setEllipsize(TextUtils.TruncateAt.END);
-
-            TextView subtitle = new TextView(parent.getContext());
-            subtitle.setTextSize(12);
-            subtitle.setTextColor(NAV_TEXT_DIM);
-            subtitle.setMaxLines(2);
-            subtitle.setEllipsize(TextUtils.TruncateAt.END);
-
-            texts.addView(title);
-            texts.addView(subtitle);
-
-            return new Holder(item, thumb, title, subtitle);
+            return new Holder(LayoutInflater.from(parent.getContext())
+                    .inflate(R.layout.item_video_card, parent, false));
         }
 
         @Override
@@ -804,12 +947,19 @@ public class BrowseFragment extends Fragment implements BrowseView {
 
             holder.title.setText(video.getTitle());
             holder.subtitle.setText(video.getSecondTitle());
+            bindBadge(holder.badge, video);
 
-            // Igual que VideoCardPresenter (TV): cardImageUrl "siempre funciona".
-            // override() baja la imagen al tamaño de la vista para gastar menos memoria.
+            if (video.percentWatched > 0) {
+                holder.progress.setProgress(Math.min(100, Math.round(video.percentWatched)));
+                holder.progress.setVisibility(View.VISIBLE);
+            } else {
+                holder.progress.setVisibility(View.GONE);
+            }
+
+            // override() baja la imagen al tamaño real de la tarjeta (ancho de pantalla, 16:9)
             Glide.with(holder.thumb)
-                    .load(video.cardImageUrl)
-                    .override(dp(THUMB_WIDTH_DP), dp(THUMB_HEIGHT_DP))
+                    .load(video.getCardImageUrl())
+                    .override(mThumbWidth, mThumbHeight)
                     .centerCrop()
                     .diskCacheStrategy(DiskCacheStrategy.ALL)
                     .into(holder.thumb);
@@ -830,13 +980,38 @@ public class BrowseFragment extends Fragment implements BrowseView {
                 mBrowsePresenter.onVideoItemLongClicked(video);
                 return true;
             });
+
+            // Botón de tres puntos: mismo menú que el toque largo
+            holder.more.setOnClickListener(v -> {
+                if (mBrowsePresenter != null) {
+                    mBrowsePresenter.onVideoItemLongClicked(video);
+                }
+            });
         }
 
-        @Override
-        public void onViewRecycled(@NonNull Holder holder) {
-            super.onViewRecycled(holder);
-            // Libera la imagen de la fila reciclada (igual que onUnbindViewHolder en TV)
-            Glide.with(holder.thumb).clear(holder.thumb);
+        private void bindBadge(TextView badge, Video video) {
+            String text = null;
+            boolean live = false;
+
+            if (video.isLive) {
+                text = "EN VIVO";
+                live = true;
+            } else if (video.isUpcoming) {
+                text = "PRÓXIMAMENTE";
+            } else if (video.getDurationMs() > 0) {
+                text = ServiceHelper.millisToTimeText(video.getDurationMs());
+            } else if (!TextUtils.isEmpty(video.badge)) {
+                text = video.badge;
+            }
+
+            if (text == null) {
+                badge.setVisibility(View.GONE);
+                return;
+            }
+
+            badge.setText(text);
+            badge.setBackgroundResource(live ? R.drawable.bg_video_badge_live : R.drawable.bg_video_badge);
+            badge.setVisibility(View.VISIBLE);
         }
 
         @Override
