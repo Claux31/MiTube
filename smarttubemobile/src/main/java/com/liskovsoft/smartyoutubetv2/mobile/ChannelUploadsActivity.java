@@ -9,6 +9,7 @@ import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.VideoGroup;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.ChannelUploadsPresenter;
@@ -31,6 +32,8 @@ public class ChannelUploadsActivity extends MobileActivity implements ChannelUpl
     private boolean mFirstResume = true;
     private boolean mFromMusic;
     private String mListPlaylistId;
+    // Último grupo recibido: trae la clave de la siguiente página (sin clave al terminar la lista)
+    private MediaGroup mLastMediaGroup;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -133,6 +136,9 @@ public class ChannelUploadsActivity extends MobileActivity implements ChannelUpl
         }
         PlaybackActivity.sPendingSongList = copy;
         PlaybackActivity.sPendingSongListId = listId;
+        // Si la lista aún no terminó de paginar, el reproductor carga el resto en segundo plano
+        MediaGroup last = mLastMediaGroup;
+        PlaybackActivity.sPendingSongGroup = last != null && last.getNextPageKey() != null ? last : null;
     }
 
     @Override
@@ -191,6 +197,10 @@ public class ChannelUploadsActivity extends MobileActivity implements ChannelUpl
                 return;
             }
 
+            if (group.getMediaGroup() != null) {
+                mLastMediaGroup = group.getMediaGroup();
+            }
+
             // El título viene en el primer grupo; si no trae, queda vacío
             if (TextUtils.isEmpty(mTitleView.getText()) && group.getTitle() != null) {
                 mTitleView.setText(group.getTitle());
@@ -232,6 +242,7 @@ public class ChannelUploadsActivity extends MobileActivity implements ChannelUpl
     public void clear() {
         runOnUiThread(() -> {
             mVideos.clear();
+            mLastMediaGroup = null;
             mLastScrollEndVideo = null;
             mAdapter.notifyDataSetChanged();
         });

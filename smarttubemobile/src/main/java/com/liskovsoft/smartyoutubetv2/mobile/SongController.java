@@ -364,6 +364,18 @@ final class SongController {
         paintTabs();
     }
 
+    /** Con la hoja abierta, vuelve a pedir la lista (llegaron canciones); el scroll no se mueve. Solo al llegar una página. */
+    void refreshSheet() {
+        if (!mSheetOpen) {
+            return;
+        }
+        Sheet sheet = mHost.getNextSongs();
+        mSheetAdapter.set(sheet);
+        boolean empty = sheet.items.isEmpty();
+        mSheetEmpty.setVisibility(empty ? View.VISIBLE : View.GONE);
+        mSheetList.setVisibility(empty ? View.GONE : View.VISIBLE);
+    }
+
     private void closeSheet() {
         if (!mSheetOpen) {
             return;

@@ -71,4 +71,6 @@ dependencies {
     implementation 'com.github.bumptech.glide:glide:' + glideVersion
     // Color de fondo del modo Canción, sacado de la carátula
     implementation 'androidx.palette:palette:1.0.0'
+    // Paginación en segundo plano de la lista de Música (Disposable). Misma versión que :common.
+    implementation 'io.reactivex.rxjava2:rxjava:' + rxJavaVersion
 }

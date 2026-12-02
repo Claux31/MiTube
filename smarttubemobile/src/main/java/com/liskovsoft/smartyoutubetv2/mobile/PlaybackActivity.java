@@ -28,7 +28,10 @@ import com.google.android.exoplayer2.SimpleExoPlayer;
 import com.google.android.exoplayer2.trackselection.AdaptiveTrackSelection;
 import com.google.android.exoplayer2.trackselection.DefaultTrackSelector;
 import com.google.android.exoplayer2.ui.PlayerView;
+import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo;
+import com.liskovsoft.youtubeapi.service.YouTubeServiceManager;
+import io.reactivex.disposables.Disposable;
 import com.liskovsoft.sharedutils.mylogger.Log;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Playlist;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
@@ -384,6 +387,11 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
     /** Lista completa que ChannelUploadsActivity deja al abrir un tema desde Música; setVideo la toma y la pone en null. */
     static List<Video> sPendingSongList;
     static String sPendingSongListId;
+    /** Grupo con la clave de la página siguiente, si la lista no terminó de paginar; se consume junto a sPendingSongList. */
+    static MediaGroup sPendingSongGroup;
+    private static final int SONG_MAX_PAGES = 20;
+    // Carga en segundo plano de las páginas que faltan de mSongList; una sola suscripción a la vez
+    private Disposable mSongPager;
     private boolean mMusicSession;
     // Lista completa de la playlist en curso (sesión de Música): no se encoge con las recargas de página del adapter
     private List<Video> mSongList;
@@ -391,7 +399,67 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
     // Canción | Video elegido en esta sesión de Música; se olvida al salir (no va a ajustes)
     private boolean mMusicAudioOnly;
 
+    private void stopSongPaging() {
+        if (mSongPager != null) {
+            mSongPager.dispose();
+            mSongPager = null;
+        }
+    }
+
+    /**
+     * Encadena página tras página (hasta SONG_MAX_PAGES) agregando a mSongList los videoId que faltan. Para si no llega
+     * página, si no aporta nada nuevo o si la lista cambió. Corre solo al llegar cada página.
+     */
+    private void loadMoreSongs(MediaGroup group, int page) {
+        stopSongPaging();
+        if (group == null || group.getNextPageKey() == null || page >= SONG_MAX_PAGES || !mMusicSession || mSongList == null) {
+            return;
+        }
+        final List<Video> list = mSongList;
+        final String listId = mSongListId;
+        mSongPager = YouTubeServiceManager.instance().getContentService().continueGroupObserve(group)
+                .subscribe(
+                        next -> runOnUiThread(() -> onSongPage(list, listId, next, page)),
+                        error -> Log.e(TAG, "No se pudo cargar más de la lista: " + error.getMessage())
+                );
+    }
+
+    private void onSongPage(List<Video> list, String listId, MediaGroup next, int page) {
+        // La lista se reemplazó o se descartó mientras llegaba la página
+        if (isFinishing() || isDestroyed() || !mMusicSession || mSongList != list) {
+            return;
+        }
+        HashSet<String> ids = new HashSet<>();
+        for (Video v : list) {
+            ids.add(v.videoId);
+        }
+        VideoGroup vg = VideoGroup.from(next);
+        int added = 0;
+        for (int i = 0; i < vg.getSize(); i++) {
+            Video v = vg.get(i);
+            if (v == null || v.videoId == null || (v.playlistId != null && !v.playlistId.equals(listId)) || !ids.add(v.videoId)) {
+                continue;
+            }
+            if (v.playlistId == null) {
+                v.playlistId = listId;
+            }
+            if (v.playlistIndex < 0) {
+                v.playlistIndex = list.size();
+            }
+            list.add(v);
+            added++;
+        }
+        if (added == 0) {
+            return;
+        }
+        if (mSong != null) {
+            mSong.refreshSheet();
+        }
+        loadMoreSongs(next, page + 1);
+    }
+
     private void endMusicSession() {
+        stopSongPaging();
         mMusicSession = false;
         mMusicAudioOnly = false;
         mSongList = null;
@@ -432,10 +500,15 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
         for (Video v : mSongList) {
             ids.add(v.videoId);
         }
+        boolean added = false;
         for (Video v : section) {
             if (v.videoId != null && ids.add(v.videoId)) {
                 mSongList.add(v);
+                added = true;
             }
+        }
+        if (added && mSong != null) {
+            mSong.refreshSheet();
         }
     }
 
@@ -1014,24 +1087,33 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
         // Solo audio no es persistente: otro video (A continuación, siguiente) vuelve a video.
         // setVideo puede llegar varias veces con el mismo video, por eso se compara el id.
         boolean sameVideo = mVideo != null && item != null && mVideo.videoId != null && mVideo.videoId.equals(item.videoId);
+        MediaGroup pagingGroup = null;
         mVideo = item;
         if (sOriginFresh) {
             // Apertura nueva desde Browse (también si la activity ya estaba viva): decide la sesión de nuevo
             mMusicSession = sOpenedFromMusic;
             sOriginFresh = false;
             // La lista anterior no vale; si viene de una lista de Música, ChannelUploadsActivity dejó la completa
+            stopSongPaging();
             mSongList = mMusicSession ? sPendingSongList : null;
             mSongListId = mMusicSession ? sPendingSongListId : null;
+            pagingGroup = mMusicSession ? sPendingSongGroup : null;
             if (!mMusicSession) {
                 mMusicAudioOnly = false;
             }
         }
         sPendingSongList = null;
         sPendingSongListId = null;
+        sPendingSongGroup = null;
         // Otra lista, o fuera de la playlist: la lista deja de valer (salvo que el tema esté en ella)
         if (mSongList != null && item != null && !(mSongListId != null && mSongListId.equals(item.playlistId)) && songIndex(item) < 0) {
+            stopSongPaging();
             mSongList = null;
             mSongListId = null;
+            pagingGroup = null;
+        }
+        if (pagingGroup != null && mSongList != null) {
+            loadMoreSongs(pagingGroup, 0);
         }
         // Solo audio solo persiste dentro de la sesión de Música; fuera, otro video vuelve a video
         if (mAudioOnly && !sameVideo && !mMusicSession) {
