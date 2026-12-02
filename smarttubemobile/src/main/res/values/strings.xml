@@ -23,6 +23,10 @@
     <string name="mobile_brand">SmartTube</string>
     <string name="mobile_menu">Menú</string>
     <string name="mobile_account">Cuenta</string>
+    <string name="mobile_search">Buscar</string>
+    <string name="mobile_search_hint">Buscar en SmartTube</string>
+    <string name="mobile_search_clear">Borrar</string>
+    <string name="mobile_search_fill">Usar esta sugerencia</string>
     <string name="mobile_music_your_lists">Tus listas</string>
     <string name="press_back_again_to_exit">Toca atrás otra vez para salir</string>
     <string name="shorts_like">Me gusta</string>

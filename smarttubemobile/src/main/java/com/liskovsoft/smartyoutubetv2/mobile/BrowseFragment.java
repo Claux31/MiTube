@@ -39,6 +39,7 @@ import com.liskovsoft.smartyoutubetv2.common.app.models.data.VideoGroup;
 import com.liskovsoft.smartyoutubetv2.common.app.models.errors.ErrorFragmentData;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.BrowsePresenter;
+import com.liskovsoft.smartyoutubetv2.common.app.presenters.SearchPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.settings.AccountSettingsPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.views.BrowseView;
 import com.liskovsoft.mediaserviceinterfaces.oauth.Account;
@@ -158,6 +159,9 @@ public class BrowseFragment extends Fragment implements BrowseView {
         mDrawerList.setAdapter(mDrawerAdapter);
 
         root.findViewById(R.id.menu_button).setOnClickListener(v -> mDrawer.openDrawer(GravityCompat.START));
+        // Buscador: abre SearchActivity con el campo vacío (sin texto no lanza ninguna búsqueda)
+        root.findViewById(R.id.search_button).setOnClickListener(v ->
+                SearchPresenter.instance(requireActivity()).startSearch(null));
         // Cuenta: el diálogo de ajustes de cuenta de :common (elegir cuenta, iniciar y cerrar sesión)
         mAccountButton = root.findViewById(R.id.account_button);
         mAccountButton.setOnClickListener(v -> openAccountDialog());

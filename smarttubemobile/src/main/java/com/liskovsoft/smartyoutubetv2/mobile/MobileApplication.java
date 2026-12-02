@@ -7,6 +7,7 @@ import androidx.work.Configuration;
 import com.liskovsoft.smartyoutubetv2.common.app.views.AppDialogView;
 import com.liskovsoft.smartyoutubetv2.common.app.views.BrowseView;
 import com.liskovsoft.smartyoutubetv2.common.app.views.ChannelUploadsView;
+import com.liskovsoft.smartyoutubetv2.common.app.views.SearchView;
 import com.liskovsoft.smartyoutubetv2.common.app.views.PlaybackView;
 import com.liskovsoft.smartyoutubetv2.common.app.views.SignInView;
 import com.liskovsoft.smartyoutubetv2.common.app.views.SplashView;
@@ -74,5 +75,6 @@ public class MobileApplication extends MultiDexApplication implements Configurat
         viewManager.register(AppDialogView.class, MobileAppDialogActivity.class, MainActivity.class); // selector de cuentas y otros diálogos
         viewManager.register(PlaybackView.class, PlaybackActivity.class, MainActivity.class); // reproductor, vuelve a la principal
         viewManager.register(ChannelUploadsView.class, ChannelUploadsActivity.class, MainActivity.class); // lista de playlist/Mix/álbum, vuelve a la principal
+        viewManager.register(SearchView.class, SearchActivity.class, MainActivity.class); // buscador, vuelve a la principal
     }
 }

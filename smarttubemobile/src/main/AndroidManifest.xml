@@ -127,6 +127,13 @@
             android:exported="false"
             android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|layoutDirection"
             android:screenOrientation="unspecified" />
+        <!-- Buscador: sugerencias y resultados. Padre: MainActivity -->
+        <activity
+            android:name=".SearchActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|layoutDirection"
+            android:screenOrientation="unspecified" />
         <!-- Selector de cuentas y otros diálogos de opciones (AppDialogView). Padre: MainActivity -->
         <activity
             android:name=".MobileAppDialogActivity"
