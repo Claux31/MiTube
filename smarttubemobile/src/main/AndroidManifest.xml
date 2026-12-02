@@ -120,6 +120,13 @@
             android:exported="false"
             android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|layoutDirection"
             android:screenOrientation="unspecified" />
+        <!-- Lista de una playlist, Mix, álbum o canal. Padre: MainActivity. Sin launchMode, igual que SignIn:
+             el presenter ya conserva el estado y cada apertura puede ser otra playlist -->
+        <activity
+            android:name=".ChannelUploadsActivity"
+            android:exported="false"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|layoutDirection"
+            android:screenOrientation="unspecified" />
         <!-- Selector de cuentas y otros diálogos de opciones (AppDialogView). Padre: MainActivity -->
         <activity
             android:name=".MobileAppDialogActivity"

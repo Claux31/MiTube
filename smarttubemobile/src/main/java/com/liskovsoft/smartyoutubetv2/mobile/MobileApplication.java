@@ -6,6 +6,7 @@ import androidx.work.Configuration;
 
 import com.liskovsoft.smartyoutubetv2.common.app.views.AppDialogView;
 import com.liskovsoft.smartyoutubetv2.common.app.views.BrowseView;
+import com.liskovsoft.smartyoutubetv2.common.app.views.ChannelUploadsView;
 import com.liskovsoft.smartyoutubetv2.common.app.views.PlaybackView;
 import com.liskovsoft.smartyoutubetv2.common.app.views.SignInView;
 import com.liskovsoft.smartyoutubetv2.common.app.views.SplashView;
@@ -61,7 +62,7 @@ public class MobileApplication extends MultiDexApplication implements Configurat
 
     /**
      * Equivale a setupViewManager() de MainApplication (TV).<br/>
-     * Por ahora Splash, Browse, SignIn y AppDialog. Las demás pantallas se registran en fases posteriores.
+     * Por ahora Splash, Browse, SignIn, AppDialog, Playback y ChannelUploads (lista de playlist/Mix/álbum). Las demás pantallas se registran en fases posteriores.
      */
     private void setupViewManager() {
         ViewManager viewManager = ViewManager.instance(this);
@@ -72,5 +73,6 @@ public class MobileApplication extends MultiDexApplication implements Configurat
         viewManager.register(SignInView.class, SignInActivity.class, MainActivity.class); // vuelve a la principal
         viewManager.register(AppDialogView.class, MobileAppDialogActivity.class, MainActivity.class); // selector de cuentas y otros diálogos
         viewManager.register(PlaybackView.class, PlaybackActivity.class, MainActivity.class); // reproductor, vuelve a la principal
+        viewManager.register(ChannelUploadsView.class, ChannelUploadsActivity.class, MainActivity.class); // lista de playlist/Mix/álbum, vuelve a la principal
     }
 }
