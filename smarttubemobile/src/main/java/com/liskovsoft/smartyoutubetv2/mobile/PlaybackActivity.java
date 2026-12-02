@@ -12,6 +12,7 @@ import android.content.pm.ActivityInfo;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -44,6 +45,7 @@ import com.liskovsoft.smartyoutubetv2.common.app.views.PlaybackView;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.controller.ExoPlayerController;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.other.ExoPlayerInitializer;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.FormatItem;
+import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.track.SubtitleTrack;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.versions.renderer.CustomOverridesRenderersFactory;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.versions.selector.RestoreTrackSelector;
 
@@ -95,6 +97,8 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
     private TextView mModeMusic;
     private TextView mModeVideo;
     private DefaultTrackSelector mTrackSelector;
+    // Barra superior del controlador: botón CC (resaltado si hay subtítulos prendidos)
+    private ImageButton mCcButton;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -206,6 +210,12 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
         });
 
         mFullscreenButton.setOnClickListener(v -> toggleFullscreen());
+        // Barra superior: salir (igual que atrás), CC y ajustes. Viven en el controlador, así que se esconden con él
+        // y en Shorts / pantalla de música (controlador apagado) no aparecen
+        mPlayerView.findViewById(R.id.playback_close).setOnClickListener(v -> onBackPressed());
+        mCcButton = mPlayerView.findViewById(R.id.playback_cc);
+        mCcButton.setOnClickListener(v -> toggleSubtitles());
+        mPlayerView.findViewById(R.id.playback_settings).setOnClickListener(v -> new PlayerSettingsSheet(this, this::refreshCcButton).show());
         mShorts = new ShortsController(this, mPlayerView, mVideoBox, mList, mFullscreenButton);
         applyLayoutForOrientation(isLandscape());
 
@@ -799,6 +809,76 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
         }
     };
 
+    /**
+     * Toque en CC: apaga los subtítulos, o los prende con el último idioma usado (PlayerData) y, si no hay,
+     * el primero disponible (mejor uno manual que uno autogenerado). No se usa PlayerUIController.onSubtitleClicked
+     * porque la primera vez abre el diálogo de TV.
+     */
+    private void toggleSubtitles() {
+        List<FormatItem> formats = getSubtitleFormats();
+        if (mPlayer == null || formats == null || formats.size() <= 1) {
+            Toast.makeText(this, R.string.player_no_subtitles, Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        FormatItem current = getSubtitleFormat();
+        boolean on = current != null && !current.isDefault();
+        FormatItem target = null;
+
+        if (on) {
+            for (FormatItem item : formats) {
+                if (item.isDefault()) {
+                    target = item; // el ítem «sin subtítulos»
+                    break;
+                }
+            }
+        } else {
+            for (FormatItem last : PlayerData.instance(this).getLastSubtitleFormats()) {
+                if (!last.isDefault() && formats.contains(last)) {
+                    target = formats.get(formats.indexOf(last));
+                    break;
+                }
+            }
+            // Sin historial: el idioma del teléfono; si no hay, el primero que no sea autogenerado; si no, el primero
+            if (target == null) {
+                for (FormatItem item : formats) {
+                    if (item.isDefault()) {
+                        continue;
+                    }
+                    if (PlayerSettingsSheet.isDeviceLanguage(item)) {
+                        target = item;
+                        break;
+                    }
+                    if (target == null || (SubtitleTrack.isAuto(target.getLanguage()) && !SubtitleTrack.isAuto(item.getLanguage()))) {
+                        target = item;
+                    }
+                }
+            }
+        }
+
+        if (target == null) {
+            return;
+        }
+
+        setFormat(target);
+        PlayerData.instance(this).setFormat(target);
+        updateCcButton(!target.isDefault());
+    }
+
+    /** Relee el subtítulo activo (tras cambiarlo desde la tuerca). */
+    private void refreshCcButton() {
+        FormatItem current = getSubtitleFormat();
+        updateCcButton(current != null && !current.isDefault());
+    }
+
+    private void updateCcButton(boolean on) {
+        if (mCcButton == null) {
+            return;
+        }
+        mCcButton.setAlpha(on ? 1f : 0.55f);
+        mCcButton.setBackgroundResource(on ? R.drawable.bg_toggle_active : 0);
+    }
+
     private void toggleFullscreen() {
         if (isLandscape()) {
             exitFullscreen();
@@ -996,6 +1076,9 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
 
     @Override
     public void setButtonState(int buttonId, int buttonState) {
+        if (buttonId == R.id.lb_control_closed_captioning) {
+            updateCcButton(buttonState == PlayerUI.BUTTON_ON);
+        }
         mAdapter.setButtonState(buttonId, buttonState);
         mShorts.onStateChanged(null);
         if (mSong != null) {

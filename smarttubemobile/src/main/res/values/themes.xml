@@ -38,4 +38,13 @@
         <item name="android:textSize">12sp</item>
         <item name="android:textColor">@color/mobile_on_background_secondary</item>
     </style>
+
+    <!-- Hoja de ajustes del reproductor: Dialog flotante sin marco; la gravedad abajo y el ancho se ponen en código -->
+    <style name="PlayerSheetDialog" parent="Theme.AppCompat.Dialog">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowMinWidthMajor">100%</item>
+        <item name="android:windowMinWidthMinor">100%</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowAnimationStyle">@android:style/Animation.InputMethod</item>
+    </style>
 </resources>

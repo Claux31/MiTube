@@ -51,4 +51,19 @@
     <string name="mobile_music_mark">Marcar como música</string>
     <string name="mobile_music_unmark">Quitar de música</string>
     <string name="mobile_music_more_options">Más opciones…</string>
+    <!-- Reproductor: barra superior y hoja de ajustes -->
+    <string name="player_close">Salir del reproductor</string>
+    <string name="player_cc">Subtítulos</string>
+    <string name="player_settings">Ajustes</string>
+    <string name="player_quality">Calidad</string>
+    <string name="player_speed">Velocidad de reproducción</string>
+    <string name="player_subtitles">Subtítulos</string>
+    <string name="player_audio_track">Pista de audio</string>
+    <string name="player_auto">Automática</string>
+    <string name="player_subtitles_off">Desactivados</string>
+    <string name="player_no_subtitles">Este video no tiene subtítulos</string>
+    <string name="player_audio_original">original</string>
+    <string name="player_audio_dubbed">doblado</string>
+    <string name="player_audio_dubbed_auto">doblado automático</string>
+    <string name="player_audio_descriptive">descriptivo</string>
 </resources>

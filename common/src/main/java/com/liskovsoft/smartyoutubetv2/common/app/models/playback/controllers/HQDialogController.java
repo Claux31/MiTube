@@ -1,13 +1,17 @@
 package com.liskovsoft.smartyoutubetv2.common.app.models.playback.controllers;
 
+import android.content.Context;
+
 import com.liskovsoft.sharedutils.helpers.MessageHelpers;
 import com.liskovsoft.smartyoutubetv2.common.R;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.BasePlayerController;
+import com.liskovsoft.smartyoutubetv2.common.app.models.playback.manager.PlayerManager;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.OptionCategory;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.OptionItem;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.UiOptionItem;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.AppDialogPresenter;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.FormatItem;
+import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerData;
 import com.liskovsoft.smartyoutubetv2.common.utils.AppDialogUtil;
 
 import java.util.HashSet;
@@ -91,34 +95,41 @@ public class HQDialogController extends BasePlayerController {
             return;
         }
 
-        FormatItem formatItem = UiOptionItem.toFormat(option);
-        getPlayer().setFormat(formatItem);
-        persistFormat(formatItem);
+        selectFormat(getContext(), getPlayer(), UiOptionItem.toFormat(option));
+    }
 
-        if (getPlayerData().getFormat(formatItem.getType()).isPreset()) {
+    /**
+     * Aplica un formato y lo guarda en PlayerData. Público para que la UI móvil reutilice exactamente lo mismo que el diálogo de TV.
+     */
+    public static void selectFormat(Context context, PlayerManager player, FormatItem formatItem) {
+        PlayerData playerData = PlayerData.instance(context);
+        player.setFormat(formatItem);
+        persistFormat(playerData, formatItem);
+
+        if (playerData.getFormat(formatItem.getType()).isPreset()) {
             // Preset currently active. Show warning about format reset.
-            MessageHelpers.showMessage(getContext(), R.string.video_preset_enabled);
+            MessageHelpers.showMessage(context, R.string.video_preset_enabled);
         }
 
-        if (!getPlayer().containsMedia()) {
-            getPlayer().reloadPlayback();
+        if (!player.containsMedia()) {
+            player.reloadPlayback();
         }
 
         // Make result easily be spotted by the user
         if (formatItem.getType() == FormatItem.TYPE_VIDEO) {
-            getPlayer().showOverlay(false);
+            player.showOverlay(false);
         }
     }
 
-    private void persistFormat(FormatItem formatItem) {
+    private static void persistFormat(PlayerData playerData, FormatItem formatItem) {
         if (formatItem.getType() == FormatItem.TYPE_VIDEO) {
-            if (!getPlayerData().getFormat(FormatItem.TYPE_VIDEO).isPreset()) {
-                getPlayerData().setFormat(formatItem);
+            if (!playerData.getFormat(FormatItem.TYPE_VIDEO).isPreset()) {
+                playerData.setFormat(formatItem);
             } else {
-                getPlayerData().setTempVideoFormat(formatItem);
+                playerData.setTempVideoFormat(formatItem);
             }
         } else {
-            getPlayerData().setFormat(formatItem);
+            playerData.setFormat(formatItem);
         }
     }
 
