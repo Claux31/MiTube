@@ -561,6 +561,11 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
         }
 
         @Override
+        public void onVideoLongClicked(Video video) {
+            mPlaybackPresenter.onSuggestionItemLongClicked(video);
+        }
+
+        @Override
         public List<Video> getNextSongs() {
             return PlaybackActivity.this.getNextSongs();
         }

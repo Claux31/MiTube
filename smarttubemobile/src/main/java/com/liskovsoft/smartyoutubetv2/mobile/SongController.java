@@ -63,6 +63,9 @@ final class SongController {
         /** Video elegido en la hoja: sigue el mismo camino que los recomendados de la lista normal. */
         void onVideoClicked(Video video);
 
+        /** Menú del video de la hoja (el mismo de las sugerencias de la lista normal). */
+        void onVideoLongClicked(Video video);
+
         /** Lista de la pestaña «Siguientes». */
         List<Video> getNextSongs();
 
@@ -437,7 +440,7 @@ final class SongController {
         mSheetList.setAdapter(mSheetAdapter);
     }
 
-    private final class SheetAdapter extends RecyclerView.Adapter<SheetAdapter.Holder> {
+    private final class SheetAdapter extends RecyclerView.Adapter<SongRow.Holder> {
         private final List<Video> mItems = new ArrayList<>();
 
         void set(List<Video> items) {
@@ -446,47 +449,28 @@ final class SongController {
             notifyDataSetChanged();
         }
 
-        final class Holder extends RecyclerView.ViewHolder {
-            final ImageView thumb;
-            final TextView title;
-            final TextView subtitle;
-
-            Holder(View view) {
-                super(view);
-                thumb = view.findViewById(R.id.video_thumb);
-                title = view.findViewById(R.id.video_title);
-                subtitle = view.findViewById(R.id.video_subtitle);
-                view.findViewById(R.id.video_more).setVisibility(View.GONE);
+        private final SongRow.Listener mRowListener = new SongRow.Listener() {
+            @Override
+            public void onClick(Video video) {
+                closeSheet();
+                mHost.onVideoClicked(video);
             }
-        }
+
+            @Override
+            public void onMore(Video video) {
+                mHost.onVideoLongClicked(video);
+            }
+        };
 
         @NonNull
         @Override
-        public Holder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-            return new Holder(LayoutInflater.from(parent.getContext()).inflate(R.layout.item_video_row, parent, false));
+        public SongRow.Holder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+            return SongRow.create(parent);
         }
 
         @Override
-        public void onBindViewHolder(@NonNull Holder holder, int position) {
-            Video video = mItems.get(position);
-            holder.title.setText(video.getTitle());
-            CharSequence second = video.getSecondTitle();
-            holder.subtitle.setText(TextUtils.isEmpty(second) || "null".equals(second.toString()) ? null : withoutTopic(second.toString()));
-            Glide.with(holder.thumb)
-                    .load(video.getCardImageUrl())
-                    .override(320, 180)
-                    .centerCrop()
-                    .diskCacheStrategy(DiskCacheStrategy.ALL)
-                    .into(holder.thumb);
-            holder.itemView.setOnClickListener(v -> {
-                closeSheet();
-                mHost.onVideoClicked(video);
-            });
-        }
-
-        @Override
-        public void onViewRecycled(@NonNull Holder holder) {
-            Glide.with(holder.thumb).clear(holder.thumb);
+        public void onBindViewHolder(@NonNull SongRow.Holder holder, int position) {
+            SongRow.bind(holder, mItems.get(position), position, mRowListener);
         }
 
         @Override

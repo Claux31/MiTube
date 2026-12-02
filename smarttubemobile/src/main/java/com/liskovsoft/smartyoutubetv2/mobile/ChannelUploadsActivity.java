@@ -48,7 +48,7 @@ public class ChannelUploadsActivity extends MobileActivity implements ChannelUpl
 
         mPresenter = ChannelUploadsPresenter.instance(this);
 
-        mAdapter = new PlaylistVideoAdapter(mVideos, getResources().getDisplayMetrics().widthPixels, new PlaylistVideoAdapter.Listener() {
+        mAdapter = new PlaylistVideoAdapter(mVideos, getResources().getDisplayMetrics().widthPixels, mFromMusic, new PlaylistVideoAdapter.Listener() {
             @Override
             public void onClick(Video video) {
                 if (mFromMusic) {

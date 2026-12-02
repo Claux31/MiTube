@@ -22,7 +22,7 @@ import java.util.List;
  * Adaptador de las tarjetas de video de ChannelUploadsActivity. Misma tarjeta y misma lógica de enlace que
  * BrowseFragment.VideoAdapter (que es privada de ese archivo), con los clics delegados en un listener.
  */
-class PlaylistVideoAdapter extends RecyclerView.Adapter<PlaylistVideoAdapter.Holder> {
+class PlaylistVideoAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     interface Listener {
         void onClick(Video video);
 
@@ -34,9 +34,24 @@ class PlaylistVideoAdapter extends RecyclerView.Adapter<PlaylistVideoAdapter.Hol
     // Tamaño de la miniatura para Glide: ancho de pantalla, 16:9
     private final int mThumbWidth;
     private final int mThumbHeight;
+    // true (lista de Música): filas compactas de canción en vez de tarjetas
+    private final boolean mSongRows;
+    private final SongRow.Listener mSongListener;
 
-    PlaylistVideoAdapter(List<Video> videos, int screenWidth, Listener listener) {
+    PlaylistVideoAdapter(List<Video> videos, int screenWidth, boolean songRows, Listener listener) {
         mVideos = videos;
+        mSongRows = songRows;
+        mSongListener = new SongRow.Listener() {
+            @Override
+            public void onClick(Video video) {
+                listener.onClick(video);
+            }
+
+            @Override
+            public void onMore(Video video) {
+                listener.onLongClick(video);
+            }
+        };
         mListener = listener;
         mThumbWidth = screenWidth;
         mThumbHeight = screenWidth * 9 / 16;
@@ -63,13 +78,23 @@ class PlaylistVideoAdapter extends RecyclerView.Adapter<PlaylistVideoAdapter.Hol
 
     @NonNull
     @Override
-    public Holder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+    public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+        if (mSongRows) {
+            return SongRow.create(parent);
+        }
         return new Holder(LayoutInflater.from(parent.getContext()).inflate(R.layout.item_video_card, parent, false));
     }
 
     @Override
-    public void onBindViewHolder(@NonNull Holder holder, int position) {
+    public void onBindViewHolder(@NonNull RecyclerView.ViewHolder viewHolder, int position) {
         final Video video = mVideos.get(position);
+
+        if (mSongRows) {
+            SongRow.bind((SongRow.Holder) viewHolder, video, position, mSongListener);
+            return;
+        }
+
+        final Holder holder = (Holder) viewHolder;
 
         holder.title.setText(video.getTitle());
         holder.subtitle.setText(video.getSecondTitle());
@@ -99,7 +124,11 @@ class PlaylistVideoAdapter extends RecyclerView.Adapter<PlaylistVideoAdapter.Hol
     }
 
     @Override
-    public void onViewRecycled(@NonNull Holder holder) {
+    public void onViewRecycled(@NonNull RecyclerView.ViewHolder viewHolder) {
+        if (!(viewHolder instanceof Holder)) {
+            return;
+        }
+        Holder holder = (Holder) viewHolder;
         // Libera la imagen de la vista reciclada
         Glide.with(holder.thumb).clear(holder.thumb);
     }

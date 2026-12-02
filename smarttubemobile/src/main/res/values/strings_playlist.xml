@@ -3,4 +3,5 @@
     <string name="mobile_playlist_back">Atrás</string>
     <string name="mobile_playlist_badge_live">EN VIVO</string>
     <string name="mobile_playlist_badge_upcoming">PRÓXIMAMENTE</string>
+    <string name="mobile_playlist_more">Más opciones</string>
 </resources>
