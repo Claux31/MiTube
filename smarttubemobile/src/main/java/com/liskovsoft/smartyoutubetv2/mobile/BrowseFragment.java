@@ -76,6 +76,11 @@ public class BrowseFragment extends Fragment implements BrowseView {
     // Fila «Tus listas» (listas propias del usuario): va siempre en la segunda posición de Música.
     // Se guarda aparte porque las filas de Música se vacían con cada carga de la sección.
     private MusicRow mUserListsRow;
+    // Qué hizo el último addVideos en Música: índice de la fila nueva o de la que ganó tarjetas (-1 si ninguno).
+    // Campos y no un objeto de resultado, para no asignar nada en cada continuación.
+    private int mAddedRowIndex = -1;
+    private int mGrewRowIndex = -1;
+    private static final Object PAYLOAD_MORE_CARDS = new Object();
     private MusicRow mUserListsAll; // todas las listas cargadas; mUserListsRow es la vista filtrada
     private int mUserListsToken; // descarta respuestas de cargas viejas o de otra sección
 
@@ -688,17 +693,21 @@ public class BrowseFragment extends Fragment implements BrowseView {
 
         mVideos.addAll(prepend ? 0 : mVideos.size(), toAdd);
 
+        mAddedRowIndex = -1;
+        mGrewRowIndex = -1;
         if (isMusic() && !toAdd.isEmpty()) {
             MusicRow row = null;
-            for (MusicRow r : mMusicRows) {
-                if (r.groupId == group.getId()) {
-                    row = r;
+            for (int i = 0; i < mMusicRows.size(); i++) {
+                if (mMusicRows.get(i).groupId == group.getId()) {
+                    row = mMusicRows.get(i);
+                    mGrewRowIndex = i;
                     break;
                 }
             }
             if (row == null) { // sin pareja: fila nueva
                 row = new MusicRow(group.getId(), group.getTitle());
                 mMusicRows.add(row);
+                mAddedRowIndex = mMusicRows.size() - 1;
             }
             row.videos.addAll(toAdd);
         }
@@ -794,6 +803,20 @@ public class BrowseFragment extends Fragment implements BrowseView {
                 break;
             case VideoGroup.ACTION_APPEND:
                 addVideos(group, false);
+                // Camino fino en Música: avisar solo lo agregado. Un notifyDataSetChanged vuelve a enlazar
+                // todas las filas mientras llegan continuaciones y la pantalla salta arriba.
+                if (isMusic() && mVideoList != null && mVideoList.getAdapter() == mMusicAdapter
+                        && (mUserListsRow == null || mMusicRows.contains(mUserListsRow))) {
+                    if (mAddedRowIndex != -1) {
+                        mMusicAdapter.notifyItemInserted(mAddedRowIndex);
+                    } else if (mGrewRowIndex != -1) {
+                        mMusicAdapter.notifyItemChanged(mGrewRowIndex, PAYLOAD_MORE_CARDS);
+                    }
+                    if (!mVideos.isEmpty()) {
+                        hideError();
+                    }
+                    return;
+                }
                 break;
             case VideoGroup.ACTION_PREPEND:
                 addVideos(group, true);
@@ -1108,6 +1131,7 @@ public class BrowseFragment extends Fragment implements BrowseView {
             final RecyclerView list;
             final CardAdapter cards = new CardAdapter();
             MusicRow row;
+            int shown; // tarjetas ya avisadas al carrusel
 
             Holder(View view) {
                 super(view);
@@ -1141,9 +1165,25 @@ public class BrowseFragment extends Fragment implements BrowseView {
             holder.cards.videos = row.videos;
             holder.cards.userLists = row.groupId == Integer.MIN_VALUE;
             holder.cards.notifyDataSetChanged();
+            holder.shown = row.videos.size();
             if (!sameRow) {
                 holder.list.scrollToPosition(0);
             }
+        }
+
+        @Override
+        public void onBindViewHolder(@NonNull Holder holder, int position, @NonNull List<Object> payloads) {
+            // Solo llegaron tarjetas a la misma fila: se avisa el rango nuevo y no se toca el desplazamiento
+            if (payloads.contains(PAYLOAD_MORE_CARDS) && position < mMusicRows.size()
+                    && holder.row == mMusicRows.get(position)) {
+                int size = holder.row.videos.size(); // misma lista que usa holder.cards, ya crecida
+                if (size > holder.shown) {
+                    holder.cards.notifyItemRangeInserted(holder.shown, size - holder.shown);
+                    holder.shown = size;
+                }
+                return;
+            }
+            onBindViewHolder(holder, position);
         }
 
         @Override
