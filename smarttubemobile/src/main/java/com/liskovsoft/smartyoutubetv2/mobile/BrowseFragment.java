@@ -1,6 +1,8 @@
 package com.liskovsoft.smartyoutubetv2.mobile;
 
 import android.graphics.Typeface;
+import android.graphics.Outline;
+import android.view.ViewOutlineProvider;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -55,6 +57,31 @@ public class BrowseFragment extends Fragment implements BrowseView {
     private BrowsePresenter mBrowsePresenter;
     private final List<BrowseSection> mSections = new ArrayList<>();
     private final List<Video> mVideos = new ArrayList<>();
+    // Sección Música: filas (un VideoGroup con título = una fila) con carrusel horizontal
+    private final List<MusicRow> mMusicRows = new ArrayList<>();
+    private final RecyclerView.RecycledViewPool mCardPool = new RecyclerView.RecycledViewPool();
+    private MusicRowAdapter mMusicAdapter;
+
+    private static class MusicRow {
+        final int groupId; // las continuaciones reusan el mismo VideoGroup, así que el id empareja
+        final String title;
+        final List<Video> videos = new ArrayList<>();
+
+        MusicRow(int groupId, String title) {
+            this.groupId = groupId;
+            this.title = title;
+        }
+    }
+
+    // Fila «Tus listas» (listas propias del usuario): va siempre en la segunda posición de Música.
+    // Se guarda aparte porque las filas de Música se vacían con cada carga de la sección.
+    private MusicRow mUserListsRow;
+    private MusicRow mUserListsAll; // todas las listas cargadas; mUserListsRow es la vista filtrada
+    private int mUserListsToken; // descarta respuestas de cargas viejas o de otra sección
+
+    private boolean isMusic() {
+        return mSelectedSectionId == MediaGroup.TYPE_MUSIC;
+    }
     private int mSelectedSectionId = -1;
     // Última sección avisada al presenter con onSectionFocused. En el arranque el presenter llama a
     // selectSection() dos veces seguidas con la misma sección (refreshSections() y onViewInitialized()),
@@ -185,6 +212,8 @@ public class BrowseFragment extends Fragment implements BrowseView {
         });
 
         mVideoAdapter = new VideoAdapter();
+        mMusicAdapter = new MusicRowAdapter();
+        mCardPool.setMaxRecycledViews(0, 12);
         final LinearLayoutManager videoLayoutManager = new LinearLayoutManager(requireContext());
         mVideoList.setLayoutManager(videoLayoutManager);
         mVideoList.setAdapter(mVideoAdapter);
@@ -198,8 +227,9 @@ public class BrowseFragment extends Fragment implements BrowseView {
                 }
 
                 int last = videoLayoutManager.findLastVisibleItemPosition();
+                int count = recyclerView.getAdapter() == mMusicAdapter ? mMusicRows.size() : mVideos.size();
 
-                if (last >= mVideos.size() - 3) {
+                if (last >= count - 3) {
                     Video lastVideo = mVideos.get(mVideos.size() - 1);
 
                     if (lastVideo != mLastScrollEndVideo) {
@@ -498,14 +528,139 @@ public class BrowseFragment extends Fragment implements BrowseView {
         }
     }
 
+    /** Pide las listas del usuario (misma llamada que la sección Listas). Sin sesión o vacío: no hay fila. */
+    private void loadUserLists() {
+        final int token = ++mUserListsToken;
+        mUserListsRow = null;
+        View anchor = mVideoList;
+        if (anchor == null) {
+            return;
+        }
+        // El servicio solo exige un Video no nulo; la llamada es la de la sección Listas
+        MediaServiceManager.instance().loadPlaylists(new Video(), group -> anchor.post(() -> {
+            if (token != mUserListsToken || !isMusic() || group == null) {
+                return;
+            }
+            VideoGroup vg = VideoGroup.from(group);
+            MusicRow row = new MusicRow(Integer.MIN_VALUE, getString(R.string.mobile_music_your_lists));
+            for (int i = 0; i < vg.getSize(); i++) {
+                Video v = vg.get(i);
+                if (v != null && !v.isContinuation()) {
+                    row.videos.add(v);
+                }
+            }
+            mUserListsAll = row.videos.isEmpty() ? null : row;
+            applyUserListsFilter();
+            notifyVideos();
+        }));
+    }
+
+    /**
+     * Fila «Tus listas»: solo las marcadas como música; si no hay ninguna marcada, todas
+     * (así se puede marcar desde ahí). Filtra la lista ya cargada, sin red.
+     */
+    private void applyUserListsFilter() {
+        if (mUserListsAll == null) {
+            mUserListsRow = null;
+            return;
+        }
+        MusicLists marks = MusicLists.get(requireContext());
+        if (!marks.hasAny()) {
+            mUserListsRow = mUserListsAll;
+            return;
+        }
+        MusicRow filtered = new MusicRow(Integer.MIN_VALUE, mUserListsAll.title);
+        for (Video v : mUserListsAll.videos) {
+            if (marks.isMarked(listKey(v))) {
+                filtered.videos.add(v);
+            }
+        }
+        // Marcas de listas que ya no existen: mejor mostrar todas que una fila vacía
+        mUserListsRow = filtered.videos.isEmpty() ? mUserListsAll : filtered;
+    }
+
+    /** Clave de una lista: su playlistId; si viene vacío, el channelId «VL…» sin el prefijo VL. */
+    private static String listKey(Video v) {
+        if (!TextUtils.isEmpty(v.playlistId)) {
+            return v.playlistId;
+        }
+        String c = v.channelId;
+        if (!TextUtils.isEmpty(c)) {
+            return c.startsWith("VL") ? c.substring(2) : c;
+        }
+        return null;
+    }
+
+    /**
+     * Toque largo / botón ⋯. En una lista propia del usuario muestra un menú corto con
+     * marcar/quitar de música; en cualquier otra tarjeta, el menú de siempre.
+     */
+    private void onItemMenu(Video video, boolean userList) {
+        if (mBrowsePresenter == null) {
+            return;
+        }
+        final String key = userList ? listKey(video) : null;
+        if (key == null) {
+            mBrowsePresenter.onVideoItemLongClicked(video);
+            return;
+        }
+        final MusicLists marks = MusicLists.get(requireContext());
+        final CharSequence[] items = {
+                getString(marks.isMarked(key) ? R.string.mobile_music_unmark : R.string.mobile_music_mark),
+                getString(R.string.mobile_music_more_options)
+        };
+        new android.app.AlertDialog.Builder(requireContext(), android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setItems(items, (d, which) -> {
+                    if (which == 0) {
+                        marks.toggle(key);
+                        applyUserListsFilter();
+                        notifyVideos();
+                    } else {
+                        mBrowsePresenter.onVideoItemLongClicked(video);
+                    }
+                })
+                .show();
+    }
+
+    /** Deja la fila de listas del usuario en la posición 1 (tras la primera fila del servidor), sin duplicar. */
+    private void placeUserListsRow() {
+        for (int i = mMusicRows.size() - 1; i >= 0; i--) {
+            if (mMusicRows.get(i).groupId == Integer.MIN_VALUE) {
+                mMusicRows.remove(i);
+            }
+        }
+        if (isMusic() && mUserListsRow != null && !mMusicRows.isEmpty()) {
+            mMusicRows.add(1, mUserListsRow);
+        }
+    }
+
     private void notifyVideos() {
+        placeUserListsRow();
+        if (mVideoList != null && mMusicAdapter != null) {
+            // Solo Música usa filas con carrusel; el resto, las tarjetas de siempre
+            RecyclerView.Adapter<?> wanted = isMusic() ? mMusicAdapter : mVideoAdapter;
+            if (mVideoList.getAdapter() != wanted) {
+                mVideoList.setAdapter(wanted);
+                return; // setAdapter ya redibuja
+            }
+        }
+
         if (mVideoAdapter != null) {
             mVideoAdapter.notifyDataSetChanged();
+        }
+        if (mMusicAdapter != null) {
+            mMusicAdapter.notifyDataSetChanged();
         }
     }
 
     private void markSelectedSection(int sectionId) {
+        boolean enteringMusic = sectionId == MediaGroup.TYPE_MUSIC && mSelectedSectionId != MediaGroup.TYPE_MUSIC;
         mSelectedSectionId = sectionId;
+        if (enteringMusic) {
+            loadUserLists();
+        } else if (sectionId != MediaGroup.TYPE_MUSIC) {
+            mUserListsToken++; // al salir de Música, se ignora lo que llegue
+        }
         hideError(); // el error era de la pestaña anterior
         updateBarSelection();
 
@@ -532,6 +687,21 @@ public class BrowseFragment extends Fragment implements BrowseView {
         }
 
         mVideos.addAll(prepend ? 0 : mVideos.size(), toAdd);
+
+        if (isMusic() && !toAdd.isEmpty()) {
+            MusicRow row = null;
+            for (MusicRow r : mMusicRows) {
+                if (r.groupId == group.getId()) {
+                    row = r;
+                    break;
+                }
+            }
+            if (row == null) { // sin pareja: fila nueva
+                row = new MusicRow(group.getId(), group.getTitle());
+                mMusicRows.add(row);
+            }
+            row.videos.addAll(toAdd);
+        }
     }
 
     // ---- Contrato BrowseView ----
@@ -618,6 +788,7 @@ public class BrowseFragment extends Fragment implements BrowseView {
         switch (group.getAction()) {
             case VideoGroup.ACTION_REPLACE:
                 mVideos.clear();
+                mMusicRows.clear();
                 mLastScrollEndVideo = null;
                 addVideos(group, false);
                 break;
@@ -630,6 +801,12 @@ public class BrowseFragment extends Fragment implements BrowseView {
             case VideoGroup.ACTION_REMOVE:
                 for (int i = 0; i < group.getSize(); i++) {
                     mVideos.remove(group.get(i));
+                    for (int r = mMusicRows.size() - 1; r >= 0; r--) {
+                        mMusicRows.get(r).videos.remove(group.get(i));
+                        if (mMusicRows.get(r).videos.isEmpty()) {
+                            mMusicRows.remove(r);
+                        }
+                    }
                 }
                 break;
             default:
@@ -653,6 +830,7 @@ public class BrowseFragment extends Fragment implements BrowseView {
     public void clearSection(BrowseSection section) {
         hideError();
         mVideos.clear();
+        mMusicRows.clear();
         mLastScrollEndVideo = null;
         notifyVideos();
     }
@@ -682,6 +860,7 @@ public class BrowseFragment extends Fragment implements BrowseView {
         new Handler(Looper.getMainLooper()).post(() -> {
             // Sin esto quedaba en pantalla la lista de la pestaña anterior, como si fuera la actual
             mVideos.clear();
+            mMusicRows.clear();
             mLastScrollEndVideo = null;
             notifyVideos();
 
@@ -910,6 +1089,140 @@ public class BrowseFragment extends Fragment implements BrowseView {
         }
     }
 
+    private void onVideoClicked(Video video) {
+        Log.d(TAG, "click video id=" + video.videoId);
+        PlaybackActivity.sOpenedFromMusic = mSelectedSectionId == MediaGroup.TYPE_MUSIC;
+        PlaybackActivity.sOriginFresh = true;
+        if (PlaybackActivity.sOpenedFromMusic) {
+            PlaybackActivity.applyMusicMix(video);
+        }
+        if (mBrowsePresenter != null) {
+            mBrowsePresenter.onVideoItemClicked(video);
+        }
+    }
+
+    /** Fila de Música: título + carrusel horizontal que comparte el pool de vistas con las demás filas. */
+    private class MusicRowAdapter extends RecyclerView.Adapter<MusicRowAdapter.Holder> {
+        class Holder extends RecyclerView.ViewHolder {
+            final TextView title;
+            final RecyclerView list;
+            final CardAdapter cards = new CardAdapter();
+            MusicRow row;
+
+            Holder(View view) {
+                super(view);
+                title = view.findViewById(R.id.music_row_title);
+                list = view.findViewById(R.id.music_row_list);
+                LinearLayoutManager lm = new LinearLayoutManager(view.getContext(), LinearLayoutManager.HORIZONTAL, false);
+                lm.setInitialPrefetchItemCount(4);
+                list.setLayoutManager(lm);
+                list.setRecycledViewPool(mCardPool);
+                list.setHasFixedSize(true);
+                list.setAdapter(cards);
+            }
+        }
+
+        @NonNull
+        @Override
+        public Holder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+            return new Holder(LayoutInflater.from(parent.getContext())
+                    .inflate(R.layout.item_music_row, parent, false));
+        }
+
+        @Override
+        public void onBindViewHolder(@NonNull Holder holder, int position) {
+            MusicRow row = mMusicRows.get(position);
+            holder.title.setText(row.title);
+            holder.title.setVisibility(TextUtils.isEmpty(row.title) ? View.GONE : View.VISIBLE);
+
+            // Misma fila con más tarjetas (continuación): se conserva el desplazamiento del carrusel
+            boolean sameRow = holder.row == row;
+            holder.row = row;
+            holder.cards.videos = row.videos;
+            holder.cards.userLists = row.groupId == Integer.MIN_VALUE;
+            holder.cards.notifyDataSetChanged();
+            if (!sameRow) {
+                holder.list.scrollToPosition(0);
+            }
+        }
+
+        @Override
+        public int getItemCount() {
+            return mMusicRows.size();
+        }
+    }
+
+    private class CardAdapter extends RecyclerView.Adapter<CardAdapter.Holder> {
+        // Tarjeta cuadrada de ~37 % del ancho: se ven 2 y media, la tercera cortada. Se calcula una vez.
+        private final int mCardSize = Math.round(getResources().getDisplayMetrics().widthPixels * 0.37f);
+        private final int mGap = Math.round(getResources().getDisplayMetrics().density * 10);
+        private final float mRadius = getResources().getDisplayMetrics().density * 8;
+        List<Video> videos = new ArrayList<>();
+        boolean userLists; // true en la fila «Tus listas»
+
+        class Holder extends RecyclerView.ViewHolder {
+            final ImageView thumb;
+            final TextView title;
+            final TextView subtitle;
+
+            Holder(View view) {
+                super(view);
+                thumb = view.findViewById(R.id.music_card_thumb);
+                title = view.findViewById(R.id.music_card_title);
+                subtitle = view.findViewById(R.id.music_card_subtitle);
+            }
+        }
+
+        @NonNull
+        @Override
+        public Holder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+            View view = LayoutInflater.from(parent.getContext()).inflate(R.layout.item_music_card, parent, false);
+            RecyclerView.LayoutParams lp = new RecyclerView.LayoutParams(mCardSize, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.setMarginEnd(mGap);
+            view.setLayoutParams(lp);
+            Holder holder = new Holder(view);
+            holder.thumb.getLayoutParams().height = mCardSize;
+            // Esquinas redondeadas también sobre la imagen cargada
+            holder.thumb.setOutlineProvider(new ViewOutlineProvider() {
+                @Override
+                public void getOutline(View v, Outline outline) {
+                    outline.setRoundRect(0, 0, v.getWidth(), v.getHeight(), mRadius);
+                }
+            });
+            holder.thumb.setClipToOutline(true);
+            return holder;
+        }
+
+        @Override
+        public void onBindViewHolder(@NonNull Holder holder, int position) {
+            final Video video = videos.get(position);
+
+            holder.title.setText(video.getTitle());
+            holder.subtitle.setText(video.getSecondTitle());
+
+            Glide.with(holder.thumb)
+                    .load(video.getCardImageUrl())
+                    .override(mCardSize, mCardSize)
+                    .centerCrop()
+                    .diskCacheStrategy(DiskCacheStrategy.ALL)
+                    .into(holder.thumb);
+
+            holder.itemView.setOnClickListener(v -> onVideoClicked(video));
+            holder.itemView.setOnLongClickListener(v -> {
+                if (mBrowsePresenter == null) {
+                    return false;
+                }
+                onItemMenu(video, userLists);
+                return true;
+            });
+        }
+
+        @Override
+        public int getItemCount() {
+            return videos.size();
+        }
+    }
+
     private class VideoAdapter extends RecyclerView.Adapter<VideoAdapter.Holder> {
         // Tamaño de la miniatura para Glide: ancho de pantalla, 16:9. Se calcula una vez.
         private final int mThumbWidth = getResources().getDisplayMetrics().widthPixels;
@@ -964,17 +1277,7 @@ public class BrowseFragment extends Fragment implements BrowseView {
                     .diskCacheStrategy(DiskCacheStrategy.ALL)
                     .into(holder.thumb);
 
-            holder.itemView.setOnClickListener(v -> {
-                Log.d(TAG, "click video id=" + video.videoId);
-                PlaybackActivity.sOpenedFromMusic = mSelectedSectionId == MediaGroup.TYPE_MUSIC;
-                PlaybackActivity.sOriginFresh = true;
-                if (PlaybackActivity.sOpenedFromMusic) {
-                    PlaybackActivity.applyMusicMix(video);
-                }
-                if (mBrowsePresenter != null) {
-                    mBrowsePresenter.onVideoItemClicked(video);
-                }
-            });
+            holder.itemView.setOnClickListener(v -> onVideoClicked(video));
 
             // Menú del video (igual que el clic largo en TV)
             holder.itemView.setOnLongClickListener(v -> {
@@ -982,16 +1285,13 @@ public class BrowseFragment extends Fragment implements BrowseView {
                     return false;
                 }
 
-                mBrowsePresenter.onVideoItemLongClicked(video);
+                onItemMenu(video, mSelectedSectionId == MediaGroup.TYPE_USER_PLAYLISTS);
                 return true;
             });
 
             // Botón de tres puntos: mismo menú que el toque largo
-            holder.more.setOnClickListener(v -> {
-                if (mBrowsePresenter != null) {
-                    mBrowsePresenter.onVideoItemLongClicked(video);
-                }
-            });
+            holder.more.setOnClickListener(v ->
+                    onItemMenu(video, mSelectedSectionId == MediaGroup.TYPE_USER_PLAYLISTS));
         }
 
         private void bindBadge(TextView badge, Video video) {
