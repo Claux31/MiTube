@@ -55,16 +55,6 @@
                 android:padding="10dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_search" />
-
-            <ImageButton
-                android:id="@+id/account_button"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:background="?android:attr/selectableItemBackgroundBorderless"
-                android:contentDescription="@string/mobile_account"
-                android:padding="10dp"
-                android:scaleType="fitCenter"
-                android:src="@drawable/ic_account" />
         </LinearLayout>
 
         <FrameLayout

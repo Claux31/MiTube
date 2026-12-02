@@ -100,7 +100,9 @@ public class BrowseFragment extends Fragment implements BrowseView {
     private LinearLayout mBottomBar;
     private RecyclerView mDrawerList;
     private OnBackPressedCallback mBackCallback;
-    private ImageView mAccountButton;
+    // Pestaña «Tú» (cuarta de la barra inferior): no es una sección, abre el diálogo de cuenta
+    private View mAccountTab;
+    private ImageView mAccountButton; // avatar dentro de la pestaña
     // Cuenta conectada (null = sin sesión). Alimenta el botón de la barra y la cabecera del menú lateral.
     private Account mAccount;
     private String mAccountKey = "";
@@ -112,7 +114,7 @@ public class BrowseFragment extends Fragment implements BrowseView {
     };
     // Ids de las secciones de la barra inferior, en su orden. El resto va al menú lateral.
     private static final int[] BOTTOM_BAR_IDS = {
-            MediaGroup.TYPE_HOME, MediaGroup.TYPE_SHORTS, MediaGroup.TYPE_SUBSCRIPTIONS, MediaGroup.TYPE_HISTORY};
+            MediaGroup.TYPE_HOME, MediaGroup.TYPE_SHORTS, MediaGroup.TYPE_SUBSCRIPTIONS};
     private static final int NAV_TEXT = 0xFFFFFFFF;
     private static final int NAV_TEXT_DIM = 0xFFAAAAAA;
     private final List<BrowseSection> mBarSections = new ArrayList<>();
@@ -163,8 +165,7 @@ public class BrowseFragment extends Fragment implements BrowseView {
         root.findViewById(R.id.search_button).setOnClickListener(v ->
                 SearchPresenter.instance(requireActivity()).startSearch(null));
         // Cuenta: el diálogo de ajustes de cuenta de :common (elegir cuenta, iniciar y cerrar sesión)
-        mAccountButton = root.findViewById(R.id.account_button);
-        mAccountButton.setOnClickListener(v -> openAccountDialog());
+        mAccountTab = createAccountTab();
         refreshAccount();
         MediaServiceManager.instance().addAccountListener(mAccountListener);
 
@@ -259,6 +260,7 @@ public class BrowseFragment extends Fragment implements BrowseView {
 
         MediaServiceManager.instance().removeAccountListener(mAccountListener);
         mAccountButton = null;
+        mAccountTab = null;
         mLastFocusedSectionId = -1; // la vista nueva tiene que volver a pedir su sección
         mDrawer = null;
         mBottomBar = null;
@@ -326,7 +328,7 @@ public class BrowseFragment extends Fragment implements BrowseView {
      * el botón de la barra superior y la cabecera del menú lateral.
      */
     private void refreshAccount() {
-        if (mAccountButton == null || !isAdded()) {
+        if (mAccountButton == null || mAccountTab == null || !isAdded()) {
             return;
         }
 
@@ -340,18 +342,20 @@ public class BrowseFragment extends Fragment implements BrowseView {
 
         if (TextUtils.isEmpty(url)) {
             Glide.with(mAccountButton).clear(mAccountButton);
-            mAccountButton.setPadding(dp(10), dp(10), dp(10), dp(10)); // ícono de 28dp
+            mAccountButton.setPadding(0, 0, 0, 0); // ícono de 28dp
             mAccountButton.setImageResource(R.drawable.ic_account);
+            mAccountButton.setColorFilter(NAV_TEXT_DIM); // como las demás pestañas no seleccionadas
         } else {
-            mAccountButton.setPadding(dp(8), dp(8), dp(8), dp(8)); // avatar de 32dp
+            mAccountButton.setPadding(dp(2), dp(2), dp(2), dp(2)); // avatar de 24dp
+            mAccountButton.setColorFilter(null);
             Glide.with(mAccountButton)
                     .load(url)
-                    .override(dp(32), dp(32))
+                    .override(dp(28), dp(28))
                     .circleCrop()
                     .diskCacheStrategy(DiskCacheStrategy.ALL)
                     .into(mAccountButton);
         }
-        mAccountButton.setContentDescription(TextUtils.isEmpty(name) ? getString(R.string.mobile_account) : name);
+        mAccountTab.setContentDescription(TextUtils.isEmpty(name) ? getString(R.string.mobile_account) : name);
 
         // La cabecera del menú solo se reconstruye si cambió algo visible
         if (mDrawerAdapter != null && !mAccountKey.equals(oldKey)) {
@@ -422,6 +426,7 @@ public class BrowseFragment extends Fragment implements BrowseView {
 
         for (BrowseSection section : mSections) {
             if (isBottomBarSection(section.getId())
+                    || section.getId() == MediaGroup.TYPE_HISTORY
                     || section.getId() == MediaGroup.TYPE_SETTINGS
                     || section.getType() == BrowseSection.TYPE_SETTINGS_GRID) {
                 continue;
@@ -430,9 +435,18 @@ public class BrowseFragment extends Fragment implements BrowseView {
             mDrawerSections.add(section);
         }
 
+        // Historial va al final del menú lateral
+        int historyIndex = indexOfSection(MediaGroup.TYPE_HISTORY);
+        if (historyIndex != -1) {
+            mDrawerSections.add(mSections.get(historyIndex));
+        }
+
         mBottomBar.removeAllViews();
         for (BrowseSection section : mBarSections) {
             mBottomBar.addView(createBarItem(section));
+        }
+        if (mAccountTab != null) {
+            mBottomBar.addView(mAccountTab); // siempre la última; se reutiliza la vista
         }
 
         mDrawerAdapter.notifyDataSetChanged();
@@ -459,6 +473,29 @@ public class BrowseFragment extends Fragment implements BrowseView {
         item.addView(title);
 
         item.setOnClickListener(v -> onSectionTapped(section.getId()));
+        return item;
+    }
+
+    /** Pestaña «Tú»: mismo aspecto que las de sección, con el avatar arriba. No cambia la selección. */
+    private View createAccountTab() {
+        LinearLayout item = new LinearLayout(requireContext());
+        item.setOrientation(LinearLayout.VERTICAL);
+        item.setGravity(Gravity.CENTER);
+        item.setBackgroundResource(selectableBackground());
+        item.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+
+        mAccountButton = new ImageView(requireContext());
+        item.addView(mAccountButton, new LinearLayout.LayoutParams(dp(28), dp(28)));
+
+        TextView title = new TextView(requireContext());
+        title.setText(R.string.mobile_you);
+        title.setTextSize(12);
+        title.setMaxLines(1);
+        title.setTextColor(NAV_TEXT_DIM);
+        title.setGravity(Gravity.CENTER);
+        item.addView(title);
+
+        item.setOnClickListener(v -> openAccountDialog());
         return item;
     }
 
