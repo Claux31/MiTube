@@ -62,6 +62,7 @@ public class ChannelUploadsActivity extends MobileActivity implements ChannelUpl
                             video.playlistIndex = pos;
                         }
                     }
+                    shareSongList(video);
                 }
                 // Reproductor decide el modo (música/normal) en su próximo setVideo
                 PlaybackActivity.sOpenedFromMusic = mFromMusic;
@@ -102,6 +103,36 @@ public class ChannelUploadsActivity extends MobileActivity implements ChannelUpl
         // Igual que TV: setView en onCreate y onViewInitialized cuando la vista ya está armada
         mPresenter.setView(this);
         mPresenter.onViewInitialized();
+    }
+
+    /**
+     * Deja al reproductor una copia de la lista que está en pantalla (todas las páginas cargadas): su «Siguientes» y el
+     * paso al siguiente tema usan la lista completa. Cada tema lleva playlistId y su posición real, así tocar
+     * una fila de la hoja sigue dentro de la lista. Las radios (RD) no son listas finitas: no se comparten.
+     * Solo corre al tocar un tema.
+     */
+    private void shareSongList(Video clicked) {
+        String listId = !TextUtils.isEmpty(mListPlaylistId) ? mListPlaylistId : clicked.playlistId;
+        if (TextUtils.isEmpty(listId) || listId.startsWith("RD")) {
+            return;
+        }
+
+        List<Video> copy = new ArrayList<>(mVideos.size());
+        for (int i = 0; i < mVideos.size(); i++) {
+            Video v = mVideos.get(i);
+            if (v.videoId == null) {
+                continue;
+            }
+            if (TextUtils.isEmpty(v.playlistId)) {
+                v.playlistId = listId;
+            }
+            if (v.playlistIndex < 0) {
+                v.playlistIndex = i;
+            }
+            copy.add(v);
+        }
+        PlaybackActivity.sPendingSongList = copy;
+        PlaybackActivity.sPendingSongListId = listId;
     }
 
     @Override
@@ -172,6 +203,12 @@ public class ChannelUploadsActivity extends MobileActivity implements ChannelUpl
                 Video video = group.get(i);
 
                 if (video == null || video.isContinuation() || mVideos.contains(video) || toAdd.contains(video)) {
+                    continue;
+                }
+
+                // Lista de Música: el tema relacionado que el reproductor abre tras la última (radio RD) se cuela
+                // en el grupo de esta pantalla al volver; no pertenece a la lista
+                if (mFromMusic && mListPlaylistId != null && !TextUtils.isEmpty(video.playlistId) && !mListPlaylistId.equals(video.playlistId)) {
                     continue;
                 }
 

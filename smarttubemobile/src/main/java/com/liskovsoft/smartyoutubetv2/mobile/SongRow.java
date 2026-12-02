@@ -49,9 +49,20 @@ final class SongRow {
         return new Holder(LayoutInflater.from(parent.getContext()).inflate(R.layout.item_song_row, parent, false));
     }
 
+    private static final int NUMBER_COLOR = 0xFFAAAAAA;
+    private static final int TITLE_COLOR = 0xFFFFFFFF;
+    private static final int ACCENT = 0xFFFF5252; // acento legible sobre el fondo oscuro de la hoja
+
     /** position: índice base 0; se muestra desde 1. */
     static void bind(@NonNull Holder h, Video video, int position, Listener listener) {
-        h.number.setText(String.valueOf(position + 1));
+        bind(h, video, String.valueOf(position + 1), false, listener);
+    }
+
+    /** label: lo que va en lugar del número; current: canción en curso (▶ y título en color de acento). */
+    static void bind(@NonNull Holder h, Video video, String label, boolean current, Listener listener) {
+        h.number.setText(current ? "▶" : label);
+        h.number.setTextColor(current ? ACCENT : NUMBER_COLOR); // las filas se reciclan: siempre se fija el color
+        h.title.setTextColor(current ? ACCENT : TITLE_COLOR);
         h.title.setText(video.getTitle());
         bindSubtitle(h.subtitle, video);
 

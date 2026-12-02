@@ -67,7 +67,7 @@ final class SongController {
         void onVideoLongClicked(Video video);
 
         /** Lista de la pestaña «Siguientes». */
-        List<Video> getNextSongs();
+        Sheet getNextSongs();
 
         int getButtonState(int buttonId);
 
@@ -78,6 +78,24 @@ final class SongController {
         @Nullable String getCoverUrl();
 
         @Nullable String getCoverFallbackUrl();
+    }
+
+    /**
+     * Contenido de la hoja: filas en orden; current = fila de la canción en curso (-1 si no se ve);
+     * queueStart/queueCount = filas de la cola del usuario intercaladas tras la actual (no cuentan en la numeración).
+     */
+    static final class Sheet {
+        final List<Video> items;
+        final int current;
+        final int queueStart;
+        final int queueCount;
+
+        Sheet(List<Video> items, int current, int queueStart, int queueCount) {
+            this.items = items;
+            this.current = current;
+            this.queueStart = queueStart;
+            this.queueCount = queueCount;
+        }
     }
 
     private static final int TOP_FALLBACK = 0xFF2A2A2A;
@@ -334,12 +352,14 @@ final class SongController {
         }
 
         mSheetOpen = true;
-        List<Video> items = mHost.getNextSongs();
-        mSheetAdapter.set(items);
+        Sheet sheet = mHost.getNextSongs();
+        List<Video> items = sheet.items;
+        mSheetAdapter.set(sheet);
         mSheetEmpty.setText(R.string.song_queue_empty);
         mSheetEmpty.setVisibility(items.isEmpty() ? View.VISIBLE : View.GONE);
         mSheetList.setVisibility(items.isEmpty() ? View.GONE : View.VISIBLE);
-        mSheetList.scrollToPosition(0);
+        // La canción en curso queda arriba; sin lista completa (radio) se empieza por el principio
+        ((LinearLayoutManager) mSheetList.getLayoutManager()).scrollToPositionWithOffset(Math.max(sheet.current, 0), 0);
         mSheet.setVisibility(View.VISIBLE);
         paintTabs();
     }
@@ -351,7 +371,7 @@ final class SongController {
 
         mSheetOpen = false;
         mSheet.setVisibility(View.GONE);
-        mSheetAdapter.set(new ArrayList<>()); // suelta las imágenes pedidas
+        mSheetAdapter.set(null); // suelta las imágenes pedidas
         paintTabs();
     }
 
@@ -442,10 +462,19 @@ final class SongController {
 
     private final class SheetAdapter extends RecyclerView.Adapter<SongRow.Holder> {
         private final List<Video> mItems = new ArrayList<>();
+        private int mCurrent = -1;
+        private int mQueueStart;
+        private int mQueueCount;
 
-        void set(List<Video> items) {
+        /** null vacía la lista. */
+        void set(@Nullable Sheet sheet) {
             mItems.clear();
-            mItems.addAll(items);
+            if (sheet != null) {
+                mItems.addAll(sheet.items);
+            }
+            mCurrent = sheet == null ? -1 : sheet.current;
+            mQueueStart = sheet == null ? 0 : sheet.queueStart;
+            mQueueCount = sheet == null ? 0 : sheet.queueCount;
             notifyDataSetChanged();
         }
 
@@ -470,7 +499,10 @@ final class SongController {
 
         @Override
         public void onBindViewHolder(@NonNull SongRow.Holder holder, int position) {
-            SongRow.bind(holder, mItems.get(position), position, mRowListener);
+            boolean queued = mQueueCount > 0 && position >= mQueueStart && position < mQueueStart + mQueueCount;
+            // Número real en la lista: las filas de la cola no cuentan; ellas llevan «+»
+            String label = queued ? "+" : String.valueOf(position + 1 - (mQueueCount > 0 && position >= mQueueStart + mQueueCount ? mQueueCount : 0));
+            SongRow.bind(holder, mItems.get(position), label, position == mCurrent, mRowListener);
         }
 
         @Override

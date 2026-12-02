@@ -45,7 +45,14 @@ import com.liskovsoft.smartyoutubetv2.common.exoplayer.versions.renderer.CustomO
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.versions.selector.RestoreTrackSelector;
 
 import java.io.InputStream;
+import com.liskovsoft.smartyoutubetv2.common.app.models.playback.listener.PlayerEventListener;
+import com.liskovsoft.smartyoutubetv2.common.app.models.playback.manager.PlayerConstants;
+import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerData;
+
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 
 /**
@@ -204,7 +211,7 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
 
         mPlayerInitializer = new ExoPlayerInitializer(this);
         mPlaybackPresenter.setView(this);
-        mExoPlayerController = new ExoPlayerController(this, mPlaybackPresenter);
+        mExoPlayerController = new ExoPlayerController(this, interceptSongEnd(mPlaybackPresenter));
         // Igual que TV: onViewInitialized inicia los controladores
         mPlaybackPresenter.onViewInitialized();
     }
@@ -248,7 +255,7 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
     protected void onDestroy() {
         super.onDestroy();
 
-        mMusicSession = false;
+        endMusicSession();
 
         releasePlayer();
         mPlaybackPresenter.onViewDestroyed();
@@ -270,7 +277,7 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
 
     @Override
     public void finishReally() {
-        mMusicSession = false; // salir del reproductor termina la sesión de Música
+        endMusicSession(); // salir del reproductor termina la sesión de Música
         // Igual que TV: corrige el orden de las vistas en ViewManager
         getViewManager().startParentView(this);
         super.finishReally();
@@ -374,7 +381,110 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
 
     static boolean sOpenedFromMusic;
     static boolean sOriginFresh;
+    /** Lista completa que ChannelUploadsActivity deja al abrir un tema desde Música; setVideo la toma y la pone en null. */
+    static List<Video> sPendingSongList;
+    static String sPendingSongListId;
     private boolean mMusicSession;
+    // Lista completa de la playlist en curso (sesión de Música): no se encoge con las recargas de página del adapter
+    private List<Video> mSongList;
+    private String mSongListId;
+    // Canción | Video elegido en esta sesión de Música; se olvida al salir (no va a ajustes)
+    private boolean mMusicAudioOnly;
+
+    private void endMusicSession() {
+        mMusicSession = false;
+        mMusicAudioOnly = false;
+        mSongList = null;
+        mSongListId = null;
+    }
+
+    private int songIndex(Video video) {
+        if (mSongList == null || video == null || video.videoId == null) {
+            return -1;
+        }
+        for (int i = 0; i < mSongList.size(); i++) {
+            if (video.videoId.equals(mSongList.get(i).videoId)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Une a mSongList lo que trae la sección de la playlist del adapter (llega por páginas de 15 y se recarga desde
+     * la primera en cada cambio de tema): solo agrega al final los videoId que faltan, sin reordenar ni encoger.
+     * Se llama al recibir sugerencias, no por cuadro.
+     */
+    private void mergeSongList() {
+        String pl = mVideo == null ? null : mVideo.playlistId;
+        if (!mMusicSession || pl == null || pl.startsWith("RD") || (mSongList != null && !pl.equals(mSongListId))) {
+            return;
+        }
+        List<Video> section = mAdapter.getPlaylistVideos();
+        if (section == null || section.isEmpty() || (mSongList != null && section.size() <= mSongList.size())) {
+            return;
+        }
+        if (mSongList == null) {
+            mSongList = new ArrayList<>();
+            mSongListId = pl;
+        }
+        HashSet<String> ids = new HashSet<>();
+        for (Video v : mSongList) {
+            ids.add(v.videoId);
+        }
+        for (Video v : section) {
+            if (v.videoId != null && ids.add(v.videoId)) {
+                mSongList.add(v);
+            }
+        }
+    }
+
+    /**
+     * common decide el «siguiente» con su propio onPlayEnd (VideoLoaderController) y no hay punto de enganche ahí, así que
+     * el ExoPlayerController recibe un proxy del presenter que atiende solo onPlayEnd; lo demás pasa tal cual.
+     * Los eventos son por transición de estado, no por cuadro.
+     */
+    private PlayerEventListener interceptSongEnd(PlayerEventListener target) {
+        return (PlayerEventListener) Proxy.newProxyInstance(PlayerEventListener.class.getClassLoader(),
+                new Class<?>[]{PlayerEventListener.class}, (proxy, method, args) -> {
+                    if ("onPlayEnd".equals(method.getName()) && onSongEnded()) {
+                        return null; // ya abrimos el siguiente: common no debe saltar además
+                    }
+                    try {
+                        return method.invoke(target, args);
+                    } catch (InvocationTargetException e) {
+                        throw e.getCause();
+                    }
+                });
+    }
+
+    /**
+     * Fin de tema en sesión de Música con lista: sigue la siguiente de mSongList; tras la última, el relacionado que
+     * trae el video (autoplay de watch-next). Devuelve false si debe decidir common (repetir una, aleatorio, cola
+     * del usuario, sin lista, o sin relacionado).
+     */
+    private boolean onSongEnded() {
+        if (!mMusicSession || mSongList == null || mVideo == null || mVideo.finishOnEnded) {
+            return false;
+        }
+        int mode = PlayerData.instance(this).getPlaybackMode();
+        if ((mode != PlayerConstants.PLAYBACK_MODE_LIST && mode != PlayerConstants.PLAYBACK_MODE_ALL) || Playlist.instance().getNext() != null) {
+            return false;
+        }
+        int idx = songIndex(mVideo);
+        if (idx < 0) {
+            return false;
+        }
+        if (idx + 1 < mSongList.size()) {
+            openSuggestion(mSongList.get(idx + 1));
+            return true;
+        }
+        if (mVideo.nextMediaItem != null) {
+            openSuggestion(Video.from(mVideo.nextMediaItem));
+            return true;
+        }
+        return false;
+    }
 
     private boolean mModeAvailable;
     private SongController mSong;
@@ -411,6 +521,9 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
         }
 
         mAudioOnly = on;
+        if (mMusicSession) {
+            mMusicAudioOnly = on; // el siguiente tema arranca en el mismo modo
+        }
         updateAudioOnlyUi();
     }
 
@@ -485,12 +598,29 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
     }
 
     /**
-     * «Siguientes» del modo Canción: primero la cola del usuario y luego las canciones de la lista (Mix o playlist)
-     * que vienen después de la actual, que es el orden en que las reproduce SmartTube.
+     * «Siguientes» del modo Canción. Con lista completa (mSongList): todas las canciones en orden, la actual marcada y,
+     * justo después de ella, la cola del usuario. Sin lista (radio): la cola y lo que sigue a la actual en el Mix,
+     * que es el orden en que las reproduce SmartTube.
      */
-    private List<Video> getNextSongs() {
+    private SongController.Sheet getNextSongs() {
         List<Video> result = new ArrayList<>();
         List<Video> queue = Playlist.instance().getAllAfterCurrent(); // null con la cola vacía
+
+        if (mSongList != null && !mSongList.isEmpty()) {
+            int cur = songIndex(mVideo);
+            int queueCount = 0;
+            for (int i = 0; i < mSongList.size(); i++) {
+                result.add(mSongList.get(i));
+                if (i == cur && queue != null) {
+                    for (Video q : queue) {
+                        result.add(q);
+                        queueCount++;
+                    }
+                }
+            }
+            return new SongController.Sheet(result, cur, cur + 1, queueCount);
+        }
+
         if (queue != null) {
             result.addAll(queue);
         }
@@ -511,7 +641,7 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
                 }
             }
         }
-        return result;
+        return new SongController.Sheet(result, -1, 0, 0);
     }
 
     private static boolean containsVideo(List<Video> list, Video video) {
@@ -566,7 +696,7 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
         }
 
         @Override
-        public List<Video> getNextSongs() {
+        public SongController.Sheet getNextSongs() {
             return PlaybackActivity.this.getNextSongs();
         }
 
@@ -665,6 +795,9 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
         mPlayer = mPlayerInitializer.createPlayer(this, renderersFactory, trackSelector);
         mExoPlayerController.setPlayer(mPlayer);
         mPlayerView.setPlayer(mPlayer);
+        if (mMusicSession && mMusicAudioOnly) {
+            setAudioOnly(true); // player nuevo (restartEngine): recupera el modo Canción de la sesión
+        }
         updateAudioOnlyUi(); // la barra de la pantalla de música necesita el player nuevo
 
         mPlaybackPresenter.setView(this); // por si otra vista (embed) la reemplazó
@@ -698,6 +831,9 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
     @Override
     public void updateSuggestions(VideoGroup group) {
         mAdapter.updateSuggestions(group);
+        if (group != null && group.getAction() != VideoGroup.ACTION_SYNC) {
+            mergeSongList();
+        }
     }
 
     @Override
@@ -883,12 +1019,29 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
             // Apertura nueva desde Browse (también si la activity ya estaba viva): decide la sesión de nuevo
             mMusicSession = sOpenedFromMusic;
             sOriginFresh = false;
+            // La lista anterior no vale; si viene de una lista de Música, ChannelUploadsActivity dejó la completa
+            mSongList = mMusicSession ? sPendingSongList : null;
+            mSongListId = mMusicSession ? sPendingSongListId : null;
+            if (!mMusicSession) {
+                mMusicAudioOnly = false;
+            }
         }
-        if (mAudioOnly && !sameVideo) {
+        sPendingSongList = null;
+        sPendingSongListId = null;
+        // Otra lista, o fuera de la playlist: la lista deja de valer (salvo que el tema esté en ella)
+        if (mSongList != null && item != null && !(mSongListId != null && mSongListId.equals(item.playlistId)) && songIndex(item) < 0) {
+            mSongList = null;
+            mSongListId = null;
+        }
+        // Solo audio solo persiste dentro de la sesión de Música; fuera, otro video vuelve a video
+        if (mAudioOnly && !sameVideo && !mMusicSession) {
             setAudioOnly(false);
         }
         mAdapter.setVideo(item);
         mShorts.onVideo(item);
+        if (mMusicSession && mMusicAudioOnly && !mAudioOnly) {
+            setAudioOnly(true);
+        }
         updateChatSheet(); // si entró o salió del modo Shorts
         updateAudioOnlyUi();
 
