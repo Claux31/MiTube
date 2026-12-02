@@ -29,6 +29,17 @@
     <string name="shorts_share">Compartir</string>
     <string name="shorts_subscribe">Suscribirse</string>
     <string name="shorts_subscribed">Suscrito</string>
+    <string name="mode_music">Canción</string>
+    <string name="mode_video">Video</string>
+    <string name="song_tab_next">Siguientes</string>
+    <string name="song_queue_empty">No hay más en la cola</string>
+    <string name="song_back">Volver</string>
+    <string name="song_shuffle">Aleatorio</string>
+    <string name="song_repeat">Repetir</string>
+    <string name="song_previous">Anterior</string>
+    <string name="song_next">Siguiente</string>
+    <string name="song_like">Me gusta</string>
+    <string name="song_dislike">No me gusta</string>
     <string name="live_chat_title">Chat en vivo</string>
     <string name="live_chat_close">Cerrar chat</string>
 </resources>

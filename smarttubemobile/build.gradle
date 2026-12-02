@@ -69,4 +69,6 @@ dependencies {
     implementation 'androidx.browser:browser:1.8.0'
     // Fase 2: miniaturas. Misma versión que :common (que lo declara con 'implementation' y no lo expone).
     implementation 'com.github.bumptech.glide:glide:' + glideVersion
+    // Color de fondo del modo Canción, sacado de la carátula
+    implementation 'androidx.palette:palette:1.0.0'
 }

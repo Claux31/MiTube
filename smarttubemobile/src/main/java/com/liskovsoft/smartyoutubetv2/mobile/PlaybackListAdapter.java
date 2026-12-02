@@ -268,6 +268,24 @@ class PlaybackListAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> 
         return VideoGroup.from(new ArrayList<>(mSections.get(index).videos));
     }
 
+    /**
+     * Canciones de la lista (Mix o playlist) del video actual: el grupo de sugerencias cuyos videos traen su mismo
+     * playlistId. null si esa lista no llegó (video sin playlistId o Watch Next sin lista).
+     */
+    List<Video> getPlaylistVideos() {
+        if (mVideo == null || mVideo.playlistId == null) {
+            return null;
+        }
+
+        for (Section section : mSections) {
+            if (!section.chapters && !section.videos.isEmpty() && mVideo.playlistId.equals(section.videos.get(0).playlistId)) {
+                return new ArrayList<>(section.videos);
+            }
+        }
+
+        return null;
+    }
+
     boolean isSuggestionsEmpty() {
         return mSections.isEmpty();
     }

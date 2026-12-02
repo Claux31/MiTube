@@ -10,6 +10,8 @@ import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.content.pm.ActivityInfo;
 import android.widget.ImageButton;
+import android.widget.ImageView;
+import android.widget.TextView;
 
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -18,6 +20,9 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import androidx.recyclerview.widget.SimpleItemAnimator;
 
+import com.bumptech.glide.Glide;
+import com.bumptech.glide.load.engine.DiskCacheStrategy;
+import com.google.android.exoplayer2.C;
 import com.google.android.exoplayer2.DefaultRenderersFactory;
 import com.google.android.exoplayer2.SimpleExoPlayer;
 import com.google.android.exoplayer2.trackselection.AdaptiveTrackSelection;
@@ -25,6 +30,7 @@ import com.google.android.exoplayer2.trackselection.DefaultTrackSelector;
 import com.google.android.exoplayer2.ui.PlayerView;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo;
 import com.liskovsoft.sharedutils.mylogger.Log;
+import com.liskovsoft.smartyoutubetv2.common.app.models.data.Playlist;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.VideoGroup;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.manager.PlayerUI;
@@ -39,6 +45,7 @@ import com.liskovsoft.smartyoutubetv2.common.exoplayer.versions.renderer.CustomO
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.versions.selector.RestoreTrackSelector;
 
 import java.io.InputStream;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -70,6 +77,14 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
     private ChatAdapter mChatAdapter;
     private View mChatSheet;
     private boolean mChatClosedByUser;
+    // Solo audio (videos de Música): el renderer de video se apaga y una carátula tapa la superficie, bajo los controles
+    private ImageView mCover;
+    private boolean mAudioOnly;
+    // Selector «Música / Video»: encima de la carátula y de los controles para recibir los toques
+    private View mModeSwitch;
+    private TextView mModeMusic;
+    private TextView mModeVideo;
+    private DefaultTrackSelector mTrackSelector;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -98,6 +113,33 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
             }
             return insets;
         });
+        // La carátula se inserta justo antes del controlador: queda sobre el video y bajo los controles
+        mCover = new ImageView(this);
+        mCover.setBackgroundColor(0xFF000000);
+        mCover.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        mCover.setVisibility(View.GONE);
+        View controller = mPlayerView.findViewById(com.google.android.exoplayer2.ui.R.id.exo_controller);
+        mPlayerView.addView(mCover, Math.max(0, mPlayerView.indexOfChild(controller)),
+                new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        mModeSwitch = getLayoutInflater().inflate(R.layout.view_mode_switch, mPlayerView, false);
+        mModeMusic = mModeSwitch.findViewById(R.id.mode_music);
+        mModeVideo = mModeSwitch.findViewById(R.id.mode_video);
+        mModeMusic.setOnClickListener(v -> setAudioOnly(true));
+        mModeVideo.setOnClickListener(v -> setAudioOnly(false));
+        mPlayerView.addView(mModeSwitch);
+        // En horizontal el selector baja con la barra de estado, igual que los controles
+        final int modeMargin = (int) (10 * getResources().getDisplayMetrics().density);
+        ViewCompat.setOnApplyWindowInsetsListener(mModeSwitch, (v, insets) -> {
+            int top = isLandscape() ? insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()).top : 0;
+            ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) v.getLayoutParams();
+            if (lp.topMargin != modeMargin + top) {
+                lp.topMargin = modeMargin + top;
+                v.setLayoutParams(lp);
+            }
+            return insets;
+        });
+        // En horizontal el selector aparece y se esconde con los controles (solo en el evento, nunca por cuadro)
+        mPlayerView.setControllerVisibilityListener(visibility -> updateModeSwitchVisibility());
         mVideoBox = findViewById(R.id.playback_video_box);
         mList = findViewById(R.id.playback_list);
         // El botón vive dentro del controlador de ExoPlayer: aparece y se esconde con los controles
@@ -112,7 +154,7 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
 
             @Override
             public void onVideoClicked(Video video) {
-                mPlaybackPresenter.onSuggestionItemClicked(video);
+                openSuggestion(video);
                 // Un capítulo solo salta dentro del video: la lista no se mueve
                 if (!video.isChapter) {
                     mList.scrollToPosition(0);
@@ -206,6 +248,8 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
     protected void onDestroy() {
         super.onDestroy();
 
+        mMusicSession = false;
+
         releasePlayer();
         mPlaybackPresenter.onViewDestroyed();
     }
@@ -226,6 +270,7 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
 
     @Override
     public void finishReally() {
+        mMusicSession = false; // salir del reproductor termina la sesión de Música
         // Igual que TV: corrige el orden de las vistas en ViewManager
         getViewManager().startParentView(this);
         super.finishReally();
@@ -304,6 +349,248 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
         mAdapter.setChatSheetShown(show);
     }
 
+    /**
+     * El Video que llega al reproductor ya no conserva su grupo (belongsToMusic() da falso aunque se abra desde Música),
+     * por eso BrowseFragment anota de dónde se abrió: sOpenedFromMusic dice si fue la sección Música y sOriginFresh que
+     * hay una apertura nueva sin consumir. Los videos que se tocan dentro del reproductor no pasan por BrowseFragment,
+     * así que la sesión de Música (mMusicSession) se decide solo con la primera apertura y dura hasta salir.
+     */
+    /**
+     * Prueba de radio automática: en sesión de Música el video se abre con la lista Mix (RD + id), así Watch Next
+     * devuelve las canciones del Mix y «siguiente» avanza por ellas. Solo si el video no trae ya una lista.
+     */
+    static void applyMusicMix(Video video) {
+        if (video != null && video.playlistId == null && video.videoId != null) {
+            video.playlistId = "RD" + video.videoId;
+        }
+    }
+
+    private void openSuggestion(Video video) {
+        if (mMusicSession && !video.isChapter) {
+            applyMusicMix(video);
+        }
+        mPlaybackPresenter.onSuggestionItemClicked(video);
+    }
+
+    static boolean sOpenedFromMusic;
+    static boolean sOriginFresh;
+    private boolean mMusicSession;
+
+    private boolean mModeAvailable;
+    private SongController mSong;
+    private String mTitle;
+
+    /** Solo horizontal, junto con los controles: en vertical el selector es el de la pantalla de música. */
+    private void updateModeSwitchVisibility() {
+        boolean show = mModeAvailable && isLandscape() && mPlayerView.isControllerVisible();
+        int v = show ? View.VISIBLE : View.GONE;
+        if (mModeSwitch.getVisibility() != v) {
+            mModeSwitch.setVisibility(v);
+        }
+    }
+
+    private boolean isAudioOnlyAvailable() {
+        return mVideo != null && !mShorts.isActive() && (mMusicSession || mVideo.belongsToMusic());
+    }
+
+    /** Enciende o apaga solo audio sin recargar: se deshabilita el renderer de video del track selector. */
+    private void setAudioOnly(boolean on) {
+        if (mPlayer == null || (on && !isAudioOnlyAvailable())) {
+            return;
+        }
+
+        DefaultTrackSelector selector = mTrackSelector;
+        if (selector == null) {
+            return;
+        }
+
+        for (int i = 0; i < mPlayer.getRendererCount(); i++) {
+            if (mPlayer.getRendererType(i) == C.TRACK_TYPE_VIDEO) {
+                selector.setParameters(selector.buildUponParameters().setRendererDisabled(i, on));
+            }
+        }
+
+        mAudioOnly = on;
+        updateAudioOnlyUi();
+    }
+
+    /**
+     * Muestra la carátula y el estado del selector según mAudioOnly. Se llama solo en eventos, nunca por cuadro.
+     * En vertical entra la pantalla Canción (SongController); en horizontal, la carátula sobre el video con los controles.
+     */
+    private void updateAudioOnlyUi() {
+        boolean available = isAudioOnlyAvailable();
+        boolean audio = mAudioOnly && available;
+        // Sesión de Música en vertical: siempre la pantalla de música (carátula o video en el mismo hueco)
+        boolean songScreen = available && !isLandscape();
+        boolean landscapeCover = audio && !songScreen;
+        mModeAvailable = available;
+        SongController.paintModeSwitch(mModeMusic, mModeVideo, audio);
+        updateModeSwitchVisibility();
+
+        if (songScreen) {
+            if (mSong == null) {
+                mSong = new SongController(this, mSongHost);
+            }
+            mSong.show(mPlayer, audio);
+        } else if (mSong != null) {
+            mSong.hide();
+        }
+
+        if (landscapeCover) {
+            if (mCover.getVisibility() != View.VISIBLE) {
+                loadCover();
+                mCover.setVisibility(View.VISIBLE);
+            }
+        } else if (mCover.getVisibility() == View.VISIBLE) {
+            mCover.setVisibility(View.GONE);
+            Glide.with(mCover).clear(mCover);
+        }
+    }
+
+    /**
+     * Mueve la PlayerView al hueco de la pantalla de música (o de vuelta a su caja). El player no se toca, así que
+     * el audio no se corta; solo se recrea la superficie del video. En la pantalla de música los controles
+     * de ExoPlayer van apagados: mandan los de SongController.
+     */
+    private void moveVideoTo(ViewGroup slot) {
+        ViewGroup target = slot != null ? slot : mVideoBox;
+        if (mPlayerView.getParent() != target) {
+            ((ViewGroup) mPlayerView.getParent()).removeView(mPlayerView);
+            target.addView(mPlayerView, 0, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+        mPlayerView.setUseController(slot == null);
+    }
+
+    private String coverFallbackUrl() {
+        return mVideo == null ? null : mVideo.bgImageUrl != null ? mVideo.bgImageUrl : mVideo.getCardImageUrl();
+    }
+
+    /** maxres si existe; si no (404), la mejor miniatura que traiga el Video. */
+    private String coverUrl() {
+        return mVideo == null ? null : mVideo.videoId != null ? "https://i.ytimg.com/vi/" + mVideo.videoId + "/maxresdefault.jpg" : coverFallbackUrl();
+    }
+
+    private void loadCover() {
+        Glide.with(mCover)
+                .load(coverUrl())
+                .error(Glide.with(mCover).load(coverFallbackUrl()))
+                .diskCacheStrategy(DiskCacheStrategy.ALL)
+                .fitCenter()
+                .into(mCover);
+    }
+
+    private static boolean sameVideo(Video a, Video b) {
+        return a != null && b != null && (a == b || (a.videoId != null && a.videoId.equals(b.videoId)));
+    }
+
+    /**
+     * «Siguientes» del modo Canción: primero la cola del usuario y luego las canciones de la lista (Mix o playlist)
+     * que vienen después de la actual, que es el orden en que las reproduce SmartTube.
+     */
+    private List<Video> getNextSongs() {
+        List<Video> result = new ArrayList<>();
+        List<Video> queue = Playlist.instance().getAllAfterCurrent(); // null con la cola vacía
+        if (queue != null) {
+            result.addAll(queue);
+        }
+
+        List<Video> mix = mAdapter.getPlaylistVideos();
+        if (mix != null) {
+            int current = -1;
+            for (int i = 0; i < mix.size(); i++) {
+                if (sameVideo(mix.get(i), mVideo)) {
+                    current = i;
+                    break;
+                }
+            }
+            for (int i = current + 1; i < mix.size(); i++) {
+                Video video = mix.get(i);
+                if (!containsVideo(result, video)) {
+                    result.add(video);
+                }
+            }
+        }
+        return result;
+    }
+
+    private static boolean containsVideo(List<Video> list, Video video) {
+        for (Video item : list) {
+            if (sameVideo(item, video)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Lo que necesita la pantalla Canción de la activity. Tocar un similar sigue el camino de los recomendados de la lista. */
+    private final SongController.Host mSongHost = new SongController.Host() {
+        @Override
+        public void onBack() {
+            onBackPressed();
+        }
+
+        @Override
+        public void onModeSelected(boolean audio) {
+            setAudioOnly(audio);
+        }
+
+        @Override
+        public void moveVideoTo(ViewGroup slot) {
+            PlaybackActivity.this.moveVideoTo(slot);
+        }
+
+        @Override
+        public void onThumb(int buttonId) {
+            mPlaybackPresenter.onButtonClicked(buttonId, mAdapter.getButtonState(buttonId));
+        }
+
+        @Override
+        public void onPrevious() {
+            mPlaybackPresenter.onPreviousClicked();
+        }
+
+        @Override
+        public void onNext() {
+            mPlaybackPresenter.onNextClicked();
+        }
+
+        @Override
+        public void onVideoClicked(Video video) {
+            openSuggestion(video);
+        }
+
+        @Override
+        public List<Video> getNextSongs() {
+            return PlaybackActivity.this.getNextSongs();
+        }
+
+        @Override
+        public int getButtonState(int buttonId) {
+            return mAdapter.getButtonState(buttonId);
+        }
+
+        @Override
+        public Video getVideo() {
+            return mVideo;
+        }
+
+        @Override
+        public String getTitle() {
+            return mTitle;
+        }
+
+        @Override
+        public String getCoverUrl() {
+            return coverUrl();
+        }
+
+        @Override
+        public String getCoverFallbackUrl() {
+            return coverFallbackUrl();
+        }
+    };
+
     private void toggleFullscreen() {
         if (isLandscape()) {
             exitFullscreen();
@@ -319,6 +606,11 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
 
     @Override
     public void onBackPressed() {
+        // Con la hoja de Siguientes abierta, atrás solo la cierra
+        if (mSong != null && mSong.handleBack()) {
+            return;
+        }
+
         // Atrás en horizontal vuelve a vertical en vez de cerrar el reproductor
         if (isLandscape()) {
             exitFullscreen();
@@ -336,6 +628,7 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
         boolean landscape = newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE;
         applyLayoutForOrientation(landscape);
         updateChatSheet();
+        updateAudioOnlyUi(); // cambia entre la pantalla Canción (vertical) y la carátula (horizontal)
 
         if (landscape) {
             applyBarsForOrientation();
@@ -360,12 +653,14 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
 
         // Mismo orden que PlaybackFragment#createPlayer
         DefaultTrackSelector trackSelector = new RestoreTrackSelector(new AdaptiveTrackSelection.Factory());
+        mTrackSelector = trackSelector;
         mExoPlayerController.setTrackSelector(trackSelector);
 
         DefaultRenderersFactory renderersFactory = new CustomOverridesRenderersFactory(this);
         mPlayer = mPlayerInitializer.createPlayer(this, renderersFactory, trackSelector);
         mExoPlayerController.setPlayer(mPlayer);
         mPlayerView.setPlayer(mPlayer);
+        updateAudioOnlyUi(); // la barra de la pantalla de música necesita el player nuevo
 
         mPlaybackPresenter.setView(this); // por si otra vista (embed) la reemplazó
         mPlaybackPresenter.onEngineInitialized(); // aquí arranca la carga del video
@@ -378,6 +673,12 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
 
         Log.d(TAG, "Liberando el player...");
         mPlaybackPresenter.onEngineReleased();
+        // El track selector se descarta con el player: el estado de solo audio no sobrevive
+        mAudioOnly = false;
+        updateAudioOnlyUi();
+        if (mSong != null) {
+            mSong.detachPlayer();
+        }
         mPlayerView.setPlayer(null);
         mPlayerInitializer.release();
         // Evita llamadas al controlador cuando el player ya no existe
@@ -483,6 +784,9 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
     public void setButtonState(int buttonId, int buttonState) {
         mAdapter.setButtonState(buttonId, buttonState);
         mShorts.onStateChanged(null);
+        if (mSong != null) {
+            mSong.updateThumbs();
+        }
     }
 
     @Override
@@ -513,7 +817,11 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
 
     @Override
     public void setTitle(String title) {
+        mTitle = title;
         mAdapter.setTitle(title);
+        if (mSong != null) {
+            mSong.updateInfo();
+        }
     }
 
     @Override
@@ -562,10 +870,22 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
 
     @Override
     public void setVideo(Video item) {
+        // Solo audio no es persistente: otro video (A continuación, siguiente) vuelve a video.
+        // setVideo puede llegar varias veces con el mismo video, por eso se compara el id.
+        boolean sameVideo = mVideo != null && item != null && mVideo.videoId != null && mVideo.videoId.equals(item.videoId);
         mVideo = item;
+        if (sOriginFresh) {
+            // Apertura nueva desde Browse (también si la activity ya estaba viva): decide la sesión de nuevo
+            mMusicSession = sOpenedFromMusic;
+            sOriginFresh = false;
+        }
+        if (mAudioOnly && !sameVideo) {
+            setAudioOnly(false);
+        }
         mAdapter.setVideo(item);
         mShorts.onVideo(item);
         updateChatSheet(); // si entró o salió del modo Shorts
+        updateAudioOnlyUi();
 
         if (mExoPlayerController != null) {
             mExoPlayerController.setVideo(mVideo);

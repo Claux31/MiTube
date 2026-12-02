@@ -78,6 +78,8 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:paddingStart="2dp"
+            android:paddingEnd="2dp"
             android:background="?android:attr/selectableItemBackground"
             android:gravity="center_horizontal"
             android:orientation="vertical"
@@ -97,7 +99,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:textColor="#CCCCCC"
-                android:textSize="12sp" />
+                android:textSize="11sp" />
         </LinearLayout>
 
         <LinearLayout
@@ -105,6 +107,8 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:paddingStart="2dp"
+            android:paddingEnd="2dp"
             android:background="?android:attr/selectableItemBackground"
             android:gravity="center_horizontal"
             android:orientation="vertical"
@@ -125,7 +129,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:textColor="#CCCCCC"
-                android:textSize="12sp" />
+                android:textSize="11sp" />
         </LinearLayout>
 
         <LinearLayout
@@ -133,6 +137,8 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:paddingStart="2dp"
+            android:paddingEnd="2dp"
             android:background="?android:attr/selectableItemBackground"
             android:gravity="center_horizontal"
             android:orientation="vertical"
@@ -151,7 +157,11 @@
                 android:layout_marginTop="4dp"
                 android:text="Canal"
                 android:textColor="#CCCCCC"
-                android:textSize="12sp" />
+                android:maxLines="1"
+                android:textSize="11sp"
+                android:autoSizeTextType="uniform"
+                android:autoSizeMinTextSize="8sp"
+                android:autoSizeMaxTextSize="11sp" />
         </LinearLayout>
 
         <LinearLayout
@@ -159,6 +169,8 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:paddingStart="2dp"
+            android:paddingEnd="2dp"
             android:background="?android:attr/selectableItemBackground"
             android:gravity="center_horizontal"
             android:orientation="vertical"
@@ -177,7 +189,11 @@
                 android:layout_marginTop="4dp"
                 android:text="Compartir"
                 android:textColor="#CCCCCC"
-                android:textSize="12sp" />
+                android:maxLines="1"
+                android:textSize="11sp"
+                android:autoSizeTextType="uniform"
+                android:autoSizeMinTextSize="8sp"
+                android:autoSizeMaxTextSize="11sp" />
         </LinearLayout>
 
         <LinearLayout
@@ -185,6 +201,8 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:paddingStart="2dp"
+            android:paddingEnd="2dp"
             android:background="?android:attr/selectableItemBackground"
             android:gravity="center_horizontal"
             android:orientation="vertical"
@@ -203,7 +221,11 @@
                 android:layout_marginTop="4dp"
                 android:text="Guardar"
                 android:textColor="#CCCCCC"
-                android:textSize="12sp" />
+                android:maxLines="1"
+                android:textSize="11sp"
+                android:autoSizeTextType="uniform"
+                android:autoSizeMinTextSize="8sp"
+                android:autoSizeMaxTextSize="11sp" />
         </LinearLayout>
     </LinearLayout>
 

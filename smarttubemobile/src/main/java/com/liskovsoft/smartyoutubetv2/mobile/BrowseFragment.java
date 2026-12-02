@@ -966,6 +966,11 @@ public class BrowseFragment extends Fragment implements BrowseView {
 
             holder.itemView.setOnClickListener(v -> {
                 Log.d(TAG, "click video id=" + video.videoId);
+                PlaybackActivity.sOpenedFromMusic = mSelectedSectionId == MediaGroup.TYPE_MUSIC;
+                PlaybackActivity.sOriginFresh = true;
+                if (PlaybackActivity.sOpenedFromMusic) {
+                    PlaybackActivity.applyMusicMix(video);
+                }
                 if (mBrowsePresenter != null) {
                     mBrowsePresenter.onVideoItemClicked(video);
                 }
