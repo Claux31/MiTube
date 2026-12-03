@@ -16,6 +16,7 @@ import android.widget.TextView;
 
 import com.google.android.exoplayer2.Format;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.controllers.HQDialogController;
+import com.liskovsoft.smartyoutubetv2.common.app.models.playback.manager.PlayerConstants;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.FormatItem;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.TrackSelectorUtil;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerData;
@@ -30,7 +31,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Hoja inferior de ajustes del reproductor (tuerca): Calidad, Velocidad, Subtítulos y Pista de audio.
+ * Hoja inferior de ajustes del reproductor (tuerca): Calidad, Velocidad, Subtítulos, Pista de audio y «En marcha» (audio en segundo plano).
  * No tiene lógica propia de reproducción: las listas salen de PlaybackActivity (ExoPlayerController) y se aplican como en
  * los diálogos de TV (HQDialogController.selectFormat, AppDialogUtil.createSpeedListCategory). Solo trabaja al tocar.
  */
@@ -89,15 +90,26 @@ class PlayerSettingsSheet {
         addMainRow(R.drawable.ic_speed, R.string.player_speed, speedLabel(mActivity.getSpeed()), this::showSpeed);
         addMainRow(R.drawable.ic_cc, R.string.player_subtitles, currentSubtitleLabel(), this::showSubtitles);
         addMainRow(R.drawable.ic_audiotrack, R.string.player_audio_track, currentAudioLabel(), this::showAudio);
+        // Interruptor: toca y cambia en el sitio (sin submenú), por eso sin chevron
+        boolean background = MobilePlaybackService.isVideoBackgroundEnabled(mActivity);
+        View row = addMainRow(R.drawable.ic_headphones, R.string.player_background,
+                mActivity.getString(background ? R.string.player_background_on : R.string.player_background_off), () -> {
+                    // Mismo ajuste de common que usa TV; solo se lee al salir del reproductor (onStop)
+                    PlayerData.instance(mActivity).setBackgroundMode(background
+                            ? PlayerConstants.BACKGROUND_MODE_DEFAULT : PlayerConstants.BACKGROUND_MODE_SOUND);
+                    showMain();
+                });
+        row.findViewById(R.id.row_chevron).setVisibility(View.GONE);
     }
 
-    private void addMainRow(int icon, int title, String value, Runnable onClick) {
+    private View addMainRow(int icon, int title, String value, Runnable onClick) {
         View row = mInflater.inflate(R.layout.item_settings_row, mRows, false);
         ((ImageView) row.findViewById(R.id.row_icon)).setImageResource(icon);
         ((TextView) row.findViewById(R.id.row_title)).setText(title);
         ((TextView) row.findViewById(R.id.row_value)).setText(value);
         row.setOnClickListener(v -> onClick.run());
         mRows.addView(row);
+        return row;
     }
 
     // ---- Listas de opciones ----

@@ -9,6 +9,7 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.content.pm.ActivityInfo;
+import android.content.pm.PackageManager;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.TextView;
@@ -25,6 +26,7 @@ import com.bumptech.glide.Glide;
 import com.bumptech.glide.load.engine.DiskCacheStrategy;
 import com.google.android.exoplayer2.C;
 import com.google.android.exoplayer2.DefaultRenderersFactory;
+import com.google.android.exoplayer2.Player;
 import com.google.android.exoplayer2.SimpleExoPlayer;
 import com.google.android.exoplayer2.trackselection.AdaptiveTrackSelection;
 import com.google.android.exoplayer2.trackselection.DefaultTrackSelector;
@@ -76,6 +78,8 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
     private PlaybackPresenter mPlaybackPresenter;
     private Video mVideo;
     private boolean mIsEngineBlocked;
+    // Controles de la notificación y la pantalla de bloqueo; viven con el player
+    private PlaybackSession mSession;
 
     private RatioFrameLayout mVideoBox;
     private RecyclerView mList;
@@ -227,12 +231,25 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
         mExoPlayerController = new ExoPlayerController(this, interceptSongEnd(mPlaybackPresenter));
         // Igual que TV: onViewInitialized inicia los controladores
         mPlaybackPresenter.onViewInitialized();
+
+        // Android 13+: sin este permiso la notificación (y los controles de la pantalla de bloqueo) no se muestran
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 1);
+        }
     }
 
     @Override
     protected void onStart() {
         super.onStart();
 
+        if (mPlayer != null) {
+            // Volvió de segundo plano con el player vivo: no se crea otro ni se reinicia el video.
+            // PlayerView sigue enlazado al player y su superficie se recrea sola.
+            mIsEngineBlocked = false;
+            mPlaybackPresenter.setView(this);
+            return;
+        }
         initializePlayer();
     }
 
@@ -240,8 +257,13 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
     protected void onStop() {
         super.onStop();
 
+        // Música: siempre sigue sonando. Video normal: solo con «En marcha» activado en la tuerca.
+        if (mPlayer != null && !isFinishing() && (mMusicSession || MobilePlaybackService.isVideoBackgroundEnabled(this))) {
+            mIsEngineBlocked = true;
+        }
         if (!mIsEngineBlocked) {
             releasePlayer();
+            MobilePlaybackService.stop(this);
         }
     }
 
@@ -271,6 +293,7 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
         endMusicSession();
 
         releasePlayer();
+        MobilePlaybackService.stop(this);
         mPlaybackPresenter.onViewDestroyed();
     }
 
@@ -295,6 +318,7 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
         getViewManager().startParentView(this);
         super.finishReally();
         releasePlayer();
+        MobilePlaybackService.stop(this); // sale la notificación
         mPlaybackPresenter.onFinish();
     }
 
@@ -948,6 +972,7 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
         mPlayer = mPlayerInitializer.createPlayer(this, renderersFactory, trackSelector);
         mExoPlayerController.setPlayer(mPlayer);
         mPlayerView.setPlayer(mPlayer);
+        createSession();
         if (mMusicSession && mMusicAudioOnly) {
             setAudioOnly(true); // player nuevo (restartEngine): recupera el modo Canción de la sesión
         }
@@ -955,6 +980,27 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
 
         mPlaybackPresenter.setView(this); // por si otra vista (embed) la reemplazó
         mPlaybackPresenter.onEngineInitialized(); // aquí arranca la carga del video
+    }
+
+    /**
+     * MediaSession + aviso al servicio en primer plano. El servicio se arranca la primera vez que el player reproduce
+     * (la pantalla está visible: Android 14 no deja arrancarlo desde segundo plano) y se reflejan sus cambios por eventos.
+     */
+    private void createSession() {
+        mSession = PlaybackSession.create(this, mPlayer, this, mPlaybackPresenter);
+        if (mSession == null) {
+            return;
+        }
+        MobilePlaybackService.setSession(mSession.getSession());
+        mPlayer.addListener(new Player.EventListener() {
+            @Override
+            public void onPlayerStateChanged(boolean playWhenReady, int playbackState) {
+                if (playWhenReady && (playbackState == Player.STATE_READY || playbackState == Player.STATE_BUFFERING)
+                        && !MobilePlaybackService.isRunning()) {
+                    MobilePlaybackService.start(PlaybackActivity.this);
+                }
+            }
+        });
     }
 
     private void releasePlayer() {
@@ -971,6 +1017,11 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
             mSong.detachPlayer();
         }
         mPlayerView.setPlayer(null);
+        if (mSession != null) {
+            MobilePlaybackService.setSession(null);
+            mSession.release();
+            mSession = null;
+        }
         mPlayerInitializer.release();
         // Evita llamadas al controlador cuando el player ya no existe
         mExoPlayerController.release();
@@ -1212,6 +1263,9 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
 
         if (mExoPlayerController != null) {
             mExoPlayerController.setVideo(mVideo);
+        }
+        if (mSession != null) {
+            mSession.invalidateMetadata();
         }
     }
 

@@ -59,6 +59,14 @@
     <string name="player_speed">Velocidad de reproducción</string>
     <string name="player_subtitles">Subtítulos</string>
     <string name="player_audio_track">Pista de audio</string>
+    <string name="player_background">En marcha</string>
+    <string name="player_background_on">Activado</string>
+    <string name="player_background_off">Desactivado</string>
+    <string name="playback_channel">Reproducción</string>
+    <string name="playback_prev">Anterior</string>
+    <string name="playback_next">Siguiente</string>
+    <string name="playback_play">Reproducir</string>
+    <string name="playback_pause">Pausa</string>
     <string name="player_auto">Automática</string>
     <string name="player_subtitles_off">Desactivados</string>
     <string name="player_no_subtitles">Este video no tiene subtítulos</string>

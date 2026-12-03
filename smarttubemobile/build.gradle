@@ -48,9 +48,12 @@ dependencies {
     implementation project(':youtubeapi')
     implementation project(':fragment-1.1.0')
     // Reproducción: :common usa 'implementation' para ExoPlayer y no lo expone. Mismos módulos que TV (sin leanback).
-    // Pendiente para fases siguientes: exoplayer-extension-mediasession y doubletapplayerview
+    // Pendiente para fases siguientes: doubletapplayerview
     implementation project(':exoplayer-library-core')
     implementation project(':exoplayer-library-ui')
+    // Reproducción en segundo plano: MediaSession (notificación y pantalla de bloqueo). Igual que TV
+    implementation project(':exoplayer-extension-mediasession')
+    implementation 'androidx.media:media:' + mediaXVersion
 
     implementation 'androidx.appcompat:appcompat:' + appCompatXVersion
     implementation 'androidx.annotation:annotation:' + annotationXVersion

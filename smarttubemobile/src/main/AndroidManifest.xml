@@ -7,6 +7,10 @@
     <!-- Igual que TV: descubrimiento DIAL del Remote control -->
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Audio en segundo plano (MobilePlaybackService): servicio en primer plano de tipo reproducción y bloqueos de CPU/Wi-Fi con la pantalla apagada -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <!-- Permisos de arranque y de TV que traen :common y :leanbackassistant; no se usan en el móvil -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" tools:node="remove" />
@@ -151,5 +155,11 @@
             android:launchMode="singleInstance"
             android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|layoutDirection|keyboardHidden"
             android:screenOrientation="unspecified" />
+        <!-- Notificación y servicio en primer plano para que el audio siga con la pantalla bloqueada o la app en segundo plano -->
+        <service
+            android:name=".MobilePlaybackService"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="mediaPlayback" />
     </application>
 </manifest>
