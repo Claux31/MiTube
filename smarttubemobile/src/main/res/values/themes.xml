@@ -22,6 +22,21 @@
         <item name="android:fontFamily">sans-serif</item>
     </style>
 
+    <!-- Reproductor: ventana translúcida y fondo transparente; el contenido (vista raíz) lleva su propio fondo opaco, así
+         la pantalla de atrás solo se ve en el hueco que deja al arrastrar o animar. Sin animación de ventana: sube y baja con animaciones de vista -->
+    <style name="PlayerTheme" parent="MobileTheme">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowAnimationStyle">@style/PlayerWindowAnimation</item>
+    </style>
+
+    <style name="PlayerWindowAnimation" parent="@android:style/Animation.Activity">
+        <item name="android:activityOpenEnterAnimation">@anim/hold</item>
+        <item name="android:activityOpenExitAnimation">@anim/hold</item>
+        <item name="android:activityCloseEnterAnimation">@anim/hold</item>
+        <item name="android:activityCloseExitAnimation">@anim/hold</item>
+    </style>
+
     <!-- Tipografía móvil (sp) -->
     <style name="TextAppearance.Mobile.Headline" parent="android:TextAppearance">
         <item name="android:textSize">24sp</item>

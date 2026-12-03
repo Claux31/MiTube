@@ -13,11 +13,13 @@
         android:layout_height="wrap_content"
         android:background="#000000">
 
+        <!-- surface_type texture_view: un SurfaceView ignora el recorte del contenedor y el video se dibujaría sobre la barra inferior al minimizar -->
         <com.google.android.exoplayer2.ui.PlayerView
             android:id="@+id/playback_player_view"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             app:resize_mode="fit"
+            app:surface_type="texture_view"
             app:controller_layout_id="@layout/playback_controls"
             app:show_buffering="when_playing" />
     </com.liskovsoft.smartyoutubetv2.mobile.RatioFrameLayout>

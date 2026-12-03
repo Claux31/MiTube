@@ -1,9 +1,16 @@
 package com.liskovsoft.smartyoutubetv2.mobile;
 
+import android.app.Activity;
+import android.content.Intent;
 import android.content.res.Configuration;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.MotionEvent;
+import android.view.VelocityTracker;
 import android.view.View;
+import android.view.ViewConfiguration;
+import android.view.animation.AnimationUtils;
+import android.view.animation.DecelerateInterpolator;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
@@ -110,6 +117,17 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
         sInstance = this;
 
         setContentView(R.layout.activity_playback);
+        // La ventana es translúcida (PlayerTheme): el fondo opaco lo pone el contenido, que es lo que se arrastra y se anima
+        mContent = findViewById(android.R.id.content);
+        mContent.setBackgroundColor(0xFF0F0F0F);
+        mSlop = ViewConfiguration.get(this).getScaledTouchSlop();
+        // Sin animación de ventana (no se recorta): la subida la hace slideIn() sobre la vista, por encima de la barra inferior
+        mEnterPending = true;
+        if (Build.VERSION.SDK_INT >= 34) {
+            overrideActivityTransition(Activity.OVERRIDE_TRANSITION_OPEN, R.anim.hold, R.anim.hold);
+        } else {
+            overridePendingTransition(R.anim.hold, R.anim.hold);
+        }
         // Reemplaza el listener de insets de MobileActivity: en horizontal el video va sin padding
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(android.R.id.content), (v, insets) -> {
             if (isLandscape()) {
@@ -244,6 +262,12 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
     protected void onStart() {
         super.onStart();
 
+        // Si volvió de minimizarse, la vista quedó encogida abajo: se restablece antes de mostrarse
+        resetContent();
+        if (mEnterPending || mHidden) {
+            slideIn();
+        }
+
         if (mPlayer != null) {
             // Volvió de segundo plano con el player vivo: no se crea otro ni se reinicia el video.
             // PlayerView sigue enlazado al player y su superficie se recrea sola.
@@ -291,6 +315,10 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        if (mVelocity != null) {
+            mVelocity.recycle();
+            mVelocity = null;
+        }
         if (sInstance == this) {
             sInstance = null;
         }
@@ -440,6 +468,17 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
     // Instancia viva (para cerrarla desde la notificación) y si está escondida con la música sonando (atrás en Música)
     private static PlaybackActivity sInstance;
     private boolean mHidden;
+    // Vista raíz que se arrastra y se anima al minimizar; mLeaving = animación de salida en curso (se ignora atrás y arrastre)
+    private View mContent;
+    private boolean mLeaving;
+    // Apertura nueva: la primera vez que se muestra sube con slideIn()
+    private boolean mEnterPending;
+    private int mSlop;
+    private boolean mDragArmed;
+    private boolean mDragging;
+    private float mDownX;
+    private float mDownY;
+    private VelocityTracker mVelocity;
     // Lista completa de la playlist en curso (sesión de Música): no se encoge con las recargas de página del adapter
     private List<Video> mSongList;
     private String mSongListId;
@@ -959,17 +998,220 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
             return;
         }
 
-        // Música: atrás esconde el reproductor y la música sigue (mini reproductor en las demás pantallas).
-        // El task singleInstance pasa al fondo y se ve la pantalla de la que vino; se saca de la pila de
-        // ViewManager para que el atrás de esa pantalla no vuelva a abrir el reproductor.
-        if (mMusicSession && mPlayer != null) {
-            mHidden = true;
-            getViewManager().removeTop(this);
-            moveTaskToBack(true);
+        minimize();
+    }
+
+    /**
+     * Atrás o arrastre hacia abajo. Música: el reproductor baja y se encoge hacia la mini barra y la música sigue.
+     * Resto: baja y se cierra como siempre.
+     */
+    private void minimize() {
+        if (mLeaving) {
             return;
         }
+        if (mMusicSession && mPlayer != null) {
+            animateOut(this::hideToMiniBar);
+        } else {
+            animateOut(() -> {
+                super.onBackPressed();
+                overridePendingTransition(0, 0); // ya bajó con nuestra animación
+            });
+        }
+    }
 
-        super.onBackPressed();
+    /**
+     * Esconde el reproductor sin cerrarlo: se saca de la pila de ViewManager (para que el atrás de la pantalla de
+     * debajo no lo vuelva a abrir) y se trae al frente la pantalla de la que se vino. Mismo task, así que no hay
+     * transición lateral; el player queda detenido debajo (onStop lo mantiene vivo porque suena).
+     */
+    private void hideToMiniBar() {
+        mHidden = true;
+        getViewManager().removeTop(this);
+        Class<?> topView = getViewManager().getTopView();
+        Class<? extends Activity> below = topView != null ? getViewManager().getActivity(topView) : null;
+        if (below == null || below == PlaybackActivity.class) {
+            below = MainActivity.class;
+        }
+        startActivity(new Intent(this, below).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+        overridePendingTransition(0, 0);
+    }
+
+    private void resetContent() {
+        mContent.animate().cancel();
+        mContent.setTranslationY(0f);
+        clearClip();
+        mLeaving = false;
+    }
+
+    /**
+     * Recorta el dibujo en el borde superior de la barra inferior de la pantalla de atrás (medido, no estimado): lo que baja
+     * se va por debajo de la barra y la barra, que se ve por la ventana translúcida, queda siempre por encima. El recorte va
+     * en el contenedor padre porque el de la vista hija se trasladaría con ella. Sin barra visible no se recorta.
+     */
+    private void applyClip() {
+        int limit = BrowseFragment.bottomBarTopOnScreen();
+        ViewGroup parent = (ViewGroup) mContent.getParent();
+        if (limit < 0) {
+            parent.setClipBounds(null);
+            return;
+        }
+        int[] loc = new int[2];
+        parent.getLocationOnScreen(loc);
+        parent.setClipBounds(new android.graphics.Rect(0, 0, parent.getWidth(), Math.max(0, limit - loc[1])));
+    }
+
+    private void clearClip() {
+        ((ViewGroup) mContent.getParent()).setClipBounds(null);
+    }
+
+    /** Entrada: antes del primer cuadro la vista se pone abajo del todo y sube desde detrás de la barra inferior. */
+    private void slideIn() {
+        mEnterPending = false;
+        mContent.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+            @Override
+            public boolean onPreDraw() {
+                mContent.getViewTreeObserver().removeOnPreDrawListener(this);
+                int h = mContent.getHeight();
+                if (h > 0) {
+                    applyClip();
+                    mContent.setTranslationY(h);
+                    mContent.animate().translationY(0f).setDuration(260)
+                            .setInterpolator(AnimationUtils.loadInterpolator(PlaybackActivity.this, android.R.interpolator.decelerate_cubic))
+                            .withEndAction(PlaybackActivity.this::clearClip);
+                }
+                return true;
+            }
+        });
+    }
+
+    /**
+     * Baja la vista raíz desde donde esté hasta salir por abajo, rápido y acelerando (150 ms). Siempre a todo el ancho:
+     * no se encoge. Después ejecuta end.
+     */
+    private void animateOut(Runnable end) {
+        mLeaving = true;
+        applyClip();
+        mContent.animate().translationY(mContent.getHeight()).setDuration(150)
+                .setInterpolator(AnimationUtils.loadInterpolator(this, android.R.interpolator.accelerate_cubic))
+                .withEndAction(end);
+    }
+
+    /** Arrastre hacia abajo: solo en vertical, empezando sobre el video (o la carátula) y fuera de la barra de progreso. */
+    private boolean canStartDrag(float rawX, float rawY) {
+        if (mLeaving || isLandscape() || (mShorts != null && mShorts.isActive())) {
+            return false;
+        }
+        int[] loc = new int[2];
+        if (mSong != null && mSong.isShown()) {
+            int bottom = mSong.dragZoneBottom();
+            return bottom > 0 && rawY < bottom;
+        }
+        mVideoBox.getLocationOnScreen(loc);
+        if (rawY < 0 || rawY > loc[1] + mVideoBox.getHeight()) {
+            return false;
+        }
+        // La barra de progreso es de ExoPlayer: no se le quitan los toques (con un margen para el dedo)
+        View bar = mPlayerView.findViewById(com.google.android.exoplayer2.ui.R.id.exo_progress);
+        if (bar != null && bar.getVisibility() == View.VISIBLE) {
+            bar.getLocationOnScreen(loc);
+            int pad = (int) (16 * getResources().getDisplayMetrics().density);
+            if (rawY >= loc[1] - pad && rawY <= loc[1] + bar.getHeight() + pad) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (handleMinimizeDrag(ev)) {
+            return true;
+        }
+        return super.dispatchTouchEvent(ev);
+    }
+
+    /**
+     * Detecta el arrastre hacia abajo sin quitarles los toques a los hijos hasta que es claramente vertical y hacia abajo;
+     * entonces cancela el toque de los hijos y la vista raíz sigue al dedo. Devuelve true si consume el evento.
+     */
+    private boolean handleMinimizeDrag(MotionEvent ev) {
+        switch (ev.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                mDragging = false;
+                mDragArmed = canStartDrag(ev.getRawX(), ev.getRawY());
+                if (mDragArmed) {
+                    mDownX = ev.getRawX();
+                    mDownY = ev.getRawY();
+                    if (mVelocity == null) {
+                        mVelocity = VelocityTracker.obtain();
+                    } else {
+                        mVelocity.clear();
+                    }
+                    mVelocity.addMovement(ev);
+                }
+                return false;
+            case MotionEvent.ACTION_MOVE:
+                if (mDragging) {
+                    mVelocity.addMovement(ev);
+                    dragTo(ev.getRawY() - mDownY);
+                    return true;
+                }
+                if (!mDragArmed) {
+                    return false;
+                }
+                mVelocity.addMovement(ev);
+                float dx = ev.getRawX() - mDownX;
+                float dy = ev.getRawY() - mDownY;
+                if (dy > mSlop && dy > Math.abs(dx)) {
+                    mDragging = true;
+                    applyClip();
+                    MotionEvent cancel = MotionEvent.obtain(ev);
+                    cancel.setAction(MotionEvent.ACTION_CANCEL);
+                    super.dispatchTouchEvent(cancel);
+                    cancel.recycle();
+                    return true;
+                }
+                if (Math.abs(dx) > mSlop || dy < -mSlop) {
+                    mDragArmed = false; // gesto horizontal o hacia arriba: no es para minimizar
+                }
+                return false;
+            case MotionEvent.ACTION_POINTER_DOWN:
+                if (!mDragging) {
+                    mDragArmed = false;
+                }
+                return mDragging;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                boolean was = mDragging;
+                if (was) {
+                    mVelocity.addMovement(ev);
+                    endDrag(ev.getActionMasked() == MotionEvent.ACTION_UP);
+                }
+                mDragging = false;
+                mDragArmed = false;
+                return was;
+            default:
+                return mDragging;
+        }
+    }
+
+    /** La vista sigue al dedo solo en vertical y hacia abajo. */
+    private void dragTo(float dy) {
+        mContent.setTranslationY(Math.max(0f, dy));
+    }
+
+    /** Al soltar: pasó 1/3 de la altura o iba rápido = minimizar; si no, vuelve arriba. */
+    private void endDrag(boolean up) {
+        float density = getResources().getDisplayMetrics().density;
+        mVelocity.computeCurrentVelocity(1000);
+        boolean far = mContent.getTranslationY() > mContent.getHeight() / 3f;
+        boolean fast = mVelocity.getYVelocity() > 700 * density;
+        if (up && (far || fast)) {
+            minimize();
+        } else {
+            mContent.animate().translationY(0f).setDuration(180)
+                    .setInterpolator(new DecelerateInterpolator()).withEndAction(this::clearClip).start();
+        }
     }
 
     @Override

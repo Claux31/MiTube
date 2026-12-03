@@ -1,6 +1,8 @@
 package com.liskovsoft.smartyoutubetv2.mobile;
 
+import android.app.Activity;
 import android.content.Context;
+import android.content.ContextWrapper;
 import android.content.Intent;
 import android.os.Handler;
 import android.os.Looper;
@@ -10,6 +12,8 @@ import android.support.v4.media.session.MediaControllerCompat;
 import android.support.v4.media.session.MediaSessionCompat;
 import android.support.v4.media.session.PlaybackStateCompat;
 import android.util.AttributeSet;
+import android.view.MotionEvent;
+import android.view.ViewConfiguration;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.ImageView;
@@ -51,6 +55,9 @@ public class MiniPlayerView extends FrameLayout {
     private boolean mPlaying;
     // Teclado abierto (buscador): la barra se esconde para no quitar espacio a los resultados
     private boolean mImeOpen;
+    private final int mOpenSlop;
+    private float mDownY;
+    private boolean mOpenedByDrag;
 
     private final MediaControllerCompat.Callback mCallback = new MediaControllerCompat.Callback() {
         @Override
@@ -90,9 +97,9 @@ public class MiniPlayerView extends FrameLayout {
         mToggle = findViewById(R.id.mini_toggle);
         mProgress = findViewById(R.id.mini_progress);
 
+        mOpenSlop = ViewConfiguration.get(context).getScaledTouchSlop();
         // Tocar la barra: vuelve la instancia viva del reproductor, sin pasar por setVideo (no recarga nada)
-        setOnClickListener(v -> getContext().startActivity(new Intent(getContext(), PlaybackActivity.class)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)));
+        setOnClickListener(v -> openPlayer());
         mToggle.setOnClickListener(v -> {
             if (mController == null) {
                 return;
@@ -103,6 +110,52 @@ public class MiniPlayerView extends FrameLayout {
                 mController.getTransportControls().play();
             }
         });
+    }
+
+    /**
+     * Trae el reproductor al frente (mismo task: REORDER_TO_FRONT) y sube desde abajo. Sin NEW_TASK: el task es el de
+     * la pantalla que contiene la barra.
+     */
+    private void openPlayer() {
+        Context context = getContext();
+        context.startActivity(new Intent(context, PlaybackActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+        Activity activity = findActivity(context);
+        if (activity != null) {
+            activity.overridePendingTransition(R.anim.hold, R.anim.hold); // la subida la hace el reproductor sobre su vista
+        }
+    }
+
+    @Nullable
+    private static Activity findActivity(Context context) {
+        while (context instanceof ContextWrapper) {
+            if (context instanceof Activity) {
+                return (Activity) context;
+            }
+            context = ((ContextWrapper) context).getBaseContext();
+        }
+        return null;
+    }
+
+    /** Arrastrar la barra hacia arriba (un poco más que el umbral de toque) abre el reproductor igual que tocarla. */
+    @Override
+    public boolean onTouchEvent(MotionEvent event) {
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                mDownY = event.getY();
+                mOpenedByDrag = false;
+                break;
+            case MotionEvent.ACTION_MOVE:
+                if (!mOpenedByDrag && mDownY - event.getY() > mOpenSlop * 2) {
+                    mOpenedByDrag = true;
+                    setPressed(false);
+                    openPlayer();
+                }
+                break;
+            default:
+                break;
+        }
+        // Tras abrir con el arrastre, el resto del gesto no debe contar como toque
+        return mOpenedByDrag || super.onTouchEvent(event);
     }
 
     /** null = ya no hay música: todas las barras visibles se ocultan. */

@@ -1,5 +1,7 @@
 package com.liskovsoft.smartyoutubetv2.mobile;
 
+import android.content.Intent;
+
 import androidx.annotation.NonNull;
 import androidx.multidex.MultiDexApplication;
 import androidx.work.Configuration;
@@ -76,5 +78,9 @@ public class MobileApplication extends MultiDexApplication implements Configurat
         viewManager.register(PlaybackView.class, PlaybackActivity.class, MainActivity.class); // reproductor, vuelve a la principal
         viewManager.register(ChannelUploadsView.class, ChannelUploadsActivity.class, MainActivity.class); // lista de playlist/Mix/álbum, vuelve a la principal
         viewManager.register(SearchView.class, SearchActivity.class, MainActivity.class); // buscador, vuelve a la principal
+        // Principal y reproductor ya no son singleInstance (comparten task): REORDER_TO_FRONT trae la instancia viva al frente
+        // en vez de crear otra y sin tocar lo que hay encima ni debajo
+        viewManager.setLaunchFlags(MainActivity.class, Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+        viewManager.setLaunchFlags(PlaybackActivity.class, Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
     }
 }

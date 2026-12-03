@@ -206,6 +206,20 @@ final class SongController {
         mRoot.setVisibility(View.GONE);
     }
 
+    /**
+     * Borde inferior (coordenadas de pantalla) de la zona desde la que se puede arrastrar el reproductor hacia abajo:
+     * cabecera + carátula. -1 si no se puede (hoja Siguientes abierta o pantalla no visible).
+     */
+    int dragZoneBottom() {
+        if (!isShown() || mSheetOpen) {
+            return -1;
+        }
+        View box = mRoot.findViewById(R.id.song_cover_box);
+        int[] loc = new int[2];
+        box.getLocationOnScreen(loc);
+        return loc[1] + box.getHeight();
+    }
+
     /** Atrás con la hoja abierta solo la cierra. */
     boolean handleBack() {
         if (isShown() && mSheetOpen) {

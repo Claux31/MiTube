@@ -51,6 +51,8 @@ public class ViewManager {
     private long mPendingActivityMs;
     private Class<?> mPendingActivityClass;
     private WeakHashSet<Runnable> mOnFinish;
+    // Banderas extra por pantalla (opcional). El móvil las usa para que sus pantallas compartan un solo task sin duplicarse
+    private final Map<Class<? extends Activity>, Integer> mLaunchFlags = new HashMap<>();
 
     private ViewManager(Context context) {
         mContext = context;
@@ -77,6 +79,20 @@ public class ViewManager {
         if (parentActivityClass != null) {
             mParentMapping.put(activityClass, parentActivityClass);
         }
+    }
+
+    /**
+     * Banderas de Intent que se suman al abrir esa pantalla (startView y startParentView). TV no las usa: sus pantallas
+     * son singleInstance y ya se reutilizan solas.
+     */
+    public void setLaunchFlags(Class<? extends Activity> activityClass, int flags) {
+        mLaunchFlags.put(activityClass, flags);
+    }
+
+    private int getLaunchFlags(Class<?> activityClass) {
+        Integer flags = mLaunchFlags.get(activityClass);
+
+        return flags != null ? flags : 0;
     }
 
     public void unregister(Class<?> viewClass) {
@@ -151,6 +167,7 @@ public class ViewManager {
                 try {
                     Log.d(TAG, "Launching parent activity: " + parentActivity.getSimpleName());
                     Intent intent = new Intent(activity, parentActivity);
+                    intent.addFlags(getLaunchFlags(parentActivity));
 
                     safeStartActivity(activity, intent);
                 } catch (ActivityNotFoundException e) {
@@ -194,7 +211,7 @@ public class ViewManager {
         Intent intent = new Intent(mContext, activityClass);
 
         // Fix: Calling startActivity() from outside of an Activity  context requires the FLAG_ACTIVITY_NEW_TASK flag
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | getLaunchFlags(activityClass));
 
         safeStartActivity(mContext, intent);
     }

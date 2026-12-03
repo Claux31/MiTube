@@ -100,6 +100,19 @@ public class BrowseFragment extends Fragment implements BrowseView {
     private boolean mIsProgressShowing;
     private DrawerLayout mDrawer;
     private LinearLayout mBottomBar;
+    // El reproductor (otra actividad, ventana translúcida) recorta su dibujo en el borde superior de esta barra
+    private static java.lang.ref.WeakReference<View> sBottomBarRef;
+
+    /** Borde superior de la barra inferior en coordenadas de pantalla, o -1 si no hay barra visible. Se mide al pedirlo. */
+    static int bottomBarTopOnScreen() {
+        View bar = sBottomBarRef != null ? sBottomBarRef.get() : null;
+        if (bar == null || !bar.isAttachedToWindow() || bar.getVisibility() != View.VISIBLE || bar.getHeight() == 0) {
+            return -1;
+        }
+        int[] loc = new int[2];
+        bar.getLocationOnScreen(loc);
+        return loc[1];
+    }
     private RecyclerView mDrawerList;
     private OnBackPressedCallback mBackCallback;
     // Pestaña «Tú» (cuarta de la barra inferior): no es una sección, abre el diálogo de cuenta
@@ -151,6 +164,7 @@ public class BrowseFragment extends Fragment implements BrowseView {
 
         mDrawer = root.findViewById(R.id.drawer);
         mBottomBar = root.findViewById(R.id.bottom_bar);
+        sBottomBarRef = new java.lang.ref.WeakReference<>(mBottomBar);
         mDrawerList = root.findViewById(R.id.drawer_list);
         mVideoList = root.findViewById(R.id.video_list);
         mProgress = root.findViewById(R.id.progress);
