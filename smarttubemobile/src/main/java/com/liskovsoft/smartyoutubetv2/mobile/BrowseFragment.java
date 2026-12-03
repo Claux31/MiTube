@@ -1316,59 +1316,25 @@ public class BrowseFragment extends Fragment implements BrowseView {
         }
     }
 
-    private class VideoAdapter extends RecyclerView.Adapter<VideoAdapter.Holder> {
+    private class VideoAdapter extends RecyclerView.Adapter<VideoCardBinder.Holder> {
         // Tamaño de la miniatura para Glide: ancho de pantalla, 16:9. Se calcula una vez.
         private final int mThumbWidth = getResources().getDisplayMetrics().widthPixels;
         private final int mThumbHeight = mThumbWidth * 9 / 16;
 
-        class Holder extends RecyclerView.ViewHolder {
-            final ImageView thumb;
-            final TextView title;
-            final TextView subtitle;
-            final TextView badge;
-            final ProgressBar progress;
-            final View more;
-
-            Holder(View view) {
-                super(view);
-                thumb = view.findViewById(R.id.video_thumb);
-                title = view.findViewById(R.id.video_title);
-                subtitle = view.findViewById(R.id.video_subtitle);
-                badge = view.findViewById(R.id.video_badge);
-                progress = view.findViewById(R.id.video_progress);
-                more = view.findViewById(R.id.video_more);
-            }
-        }
-
         @NonNull
         @Override
-        public Holder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-            return new Holder(LayoutInflater.from(parent.getContext())
+        public VideoCardBinder.Holder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+            return new VideoCardBinder.Holder(LayoutInflater.from(parent.getContext())
                     .inflate(R.layout.item_video_card, parent, false));
         }
 
         @Override
-        public void onBindViewHolder(@NonNull Holder holder, int position) {
+        public void onBindViewHolder(@NonNull VideoCardBinder.Holder holder, int position) {
             final Video video = mVideos.get(position);
 
-            holder.title.setText(video.getTitle());
-            holder.subtitle.setText(video.getSecondTitle());
-            bindBadge(holder.badge, video);
-
-            if (video.percentWatched > 0) {
-                holder.progress.setProgress(Math.min(100, Math.round(video.percentWatched)));
-                holder.progress.setVisibility(View.VISIBLE);
-            } else {
-                holder.progress.setVisibility(View.GONE);
-            }
-
-            // override() baja la imagen al tamaño real de la tarjeta (ancho de pantalla, 16:9)
-            Glide.with(holder.thumb)
-                    .load(video.getCardImageUrl())
-                    .override(mThumbWidth, mThumbHeight)
-                    .centerCrop()
-                    .diskCacheStrategy(DiskCacheStrategy.ALL)
-                    .into(holder.thumb);
+            // Botón de tres puntos: mismo menú que el toque largo
+            VideoCardBinder.bind(holder, video, mThumbWidth, mThumbHeight,
+                    () -> onItemMenu(video, mSelectedSectionId == MediaGroup.TYPE_USER_PLAYLISTS));
 
             holder.itemView.setOnClickListener(v -> onVideoClicked(video));
 
@@ -1381,35 +1347,11 @@ public class BrowseFragment extends Fragment implements BrowseView {
                 onItemMenu(video, mSelectedSectionId == MediaGroup.TYPE_USER_PLAYLISTS);
                 return true;
             });
-
-            // Botón de tres puntos: mismo menú que el toque largo
-            holder.more.setOnClickListener(v ->
-                    onItemMenu(video, mSelectedSectionId == MediaGroup.TYPE_USER_PLAYLISTS));
         }
 
-        private void bindBadge(TextView badge, Video video) {
-            String text = null;
-            boolean live = false;
-
-            if (video.isLive) {
-                text = "EN VIVO";
-                live = true;
-            } else if (video.isUpcoming) {
-                text = "PRÓXIMAMENTE";
-            } else if (video.getDurationMs() > 0) {
-                text = ServiceHelper.millisToTimeText(video.getDurationMs());
-            } else if (!TextUtils.isEmpty(video.badge)) {
-                text = video.badge;
-            }
-
-            if (text == null) {
-                badge.setVisibility(View.GONE);
-                return;
-            }
-
-            badge.setText(text);
-            badge.setBackgroundResource(live ? R.drawable.bg_video_badge_live : R.drawable.bg_video_badge);
-            badge.setVisibility(View.VISIBLE);
+        @Override
+        public void onViewRecycled(@NonNull VideoCardBinder.Holder holder) {
+            VideoCardBinder.recycle(holder);
         }
 
         @Override
