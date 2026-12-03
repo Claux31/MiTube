@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Mitube</string>
+    <string name="app_name">MiTube</string>
     <string name="start_subtitle">Módulo base (Fase 1)</string>
     <string name="start_button">Probar toque</string>
     <string name="start_button_tapped">Toques: %1$d</string>
@@ -20,12 +20,12 @@
     <string name="mobile_signin_copy_code">Copiar código</string>
     <string name="mobile_signin_code_copied">Código copiado</string>
     <string name="mobile_signin_clip_label">Código de inicio de sesión</string>
-    <string name="mobile_brand">Mitube</string>
+    <string name="mobile_brand">MiTube</string>
     <string name="mobile_menu">Menú</string>
     <string name="mobile_account">Cuenta</string>
     <string name="mobile_you">Tú</string>
     <string name="mobile_search">Buscar</string>
-    <string name="mobile_search_hint">Buscar en Mitube</string>
+    <string name="mobile_search_hint">Buscar en MiTube</string>
     <string name="mobile_search_clear">Borrar</string>
     <string name="mobile_search_fill">Usar esta sugerencia</string>
     <string name="mobile_music_your_lists">Tus listas</string>
