@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- common trae su propio values-es, que ganaría sobre values/ del módulo: se sobrescribe también aquí -->
+    <string name="dialog_remove_account">Cerrar sesión</string>
+</resources>

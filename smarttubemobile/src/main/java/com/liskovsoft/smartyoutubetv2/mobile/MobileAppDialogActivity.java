@@ -250,7 +250,7 @@ public class MobileAppDialogActivity extends MotherActivity implements AppDialog
             case OptionCategory.TYPE_STRING_LIST:
             case OptionCategory.TYPE_LONG_TEXT:
                 for (OptionItem item : category.options) {
-                    addTextItem(item);
+                    addTextItem(item, category.type == OptionCategory.TYPE_STRING_LIST);
                 }
                 break;
             default:
@@ -323,11 +323,17 @@ public class MobileAppDialogActivity extends MotherActivity implements AppDialog
         mContent.addView(button);
     }
 
-    private void addTextItem(OptionItem item) {
+    private void addTextItem(OptionItem item, boolean clickable) {
         TextView text = new TextView(this);
         text.setText(withDescription(item));
         styleItem(text);
-        text.setBackground(null);
+        // Los ítems de lista de texto (p. ej. «Cerrar sesión») se tocan como en TV: onSelect(true).
+        // El texto largo es solo lectura: sin fondo táctil ni listener.
+        if (clickable) {
+            text.setOnClickListener(v -> item.onSelect(true));
+        } else {
+            text.setBackground(null);
+        }
         mContent.addView(text);
     }
 

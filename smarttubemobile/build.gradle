@@ -37,6 +37,13 @@ android {
             targetSdkVersion project.properties.compileSdkVersion
         }
     }
+
+    // El APK lleva el nombre de la app (MiTube) en vez del nombre del módulo: MiTube-<flavor>-<buildType>.apk
+    applicationVariants.all { variant ->
+        variant.outputs.all { output ->
+            output.outputFileName = "MiTube-${variant.flavorName}-${variant.buildType.name}.apk"
+        }
+    }
 }
 
 dependencies {

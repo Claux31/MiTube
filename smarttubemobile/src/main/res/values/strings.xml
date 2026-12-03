@@ -21,6 +21,8 @@
     <string name="mobile_signin_code_copied">Código copiado</string>
     <string name="mobile_signin_clip_label">Código de inicio de sesión</string>
     <string name="mobile_brand">MiTube</string>
+    <!-- Sobrescribe el de common solo en MiTube (TV no cambia) -->
+    <string name="dialog_remove_account">Cerrar sesión</string>
     <string name="mobile_menu">Menú</string>
     <string name="mobile_account">Cuenta</string>
     <string name="mobile_you">Tú</string>
