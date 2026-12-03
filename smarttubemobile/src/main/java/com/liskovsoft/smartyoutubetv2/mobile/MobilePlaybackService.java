@@ -157,6 +157,7 @@ public class MobilePlaybackService extends Service {
                     // Notificación descartada en pausa: ya no hace falta el servicio
                     if (!isPlaying()) {
                         stopSelf();
+                        PlaybackActivity.closeIfHidden(); // con el reproductor escondido, cerrar la música también quita el mini reproductor
                     }
                     return START_NOT_STICKY;
                 default:

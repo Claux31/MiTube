@@ -52,4 +52,9 @@
             android:layout_gravity="center"
             android:visibility="gone"/>
     </FrameLayout>
+
+    <!-- Mini reproductor de Música: pegado abajo (oculto si no hay música) -->
+    <com.liskovsoft.smartyoutubetv2.mobile.MiniPlayerView
+        android:layout_width="match_parent"
+        android:layout_height="64dp" />
 </LinearLayout>

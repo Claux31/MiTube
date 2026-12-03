@@ -105,6 +105,11 @@
             </LinearLayout>
         </FrameLayout>
 
+        <!-- Mini reproductor de Música: encima de la barra inferior (oculto si no hay música) -->
+        <com.liskovsoft.smartyoutubetv2.mobile.MiniPlayerView
+            android:layout_width="match_parent"
+            android:layout_height="64dp" />
+
         <!-- Barra inferior: se llena por código con las secciones principales -->
         <LinearLayout
             android:id="@+id/bottom_bar"

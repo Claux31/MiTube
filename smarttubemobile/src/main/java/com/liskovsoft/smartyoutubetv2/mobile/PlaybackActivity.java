@@ -107,6 +107,7 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        sInstance = this;
 
         setContentView(R.layout.activity_playback);
         // Reemplaza el listener de insets de MobileActivity: en horizontal el video va sin padding
@@ -272,6 +273,7 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
         super.onResume();
         applyBarsForOrientation();
 
+        mHidden = false;
         // Sin esto ViewManager no sabe que esta pantalla está arriba
         getViewManager().addTop(this);
         mPlaybackPresenter.onViewResumed();
@@ -289,6 +291,9 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        if (sInstance == this) {
+            sInstance = null;
+        }
 
         endMusicSession();
 
@@ -314,8 +319,13 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
     @Override
     public void finishReally() {
         endMusicSession(); // salir del reproductor termina la sesión de Música
-        // Igual que TV: corrige el orden de las vistas en ViewManager
-        getViewManager().startParentView(this);
+        if (mHidden) {
+            // Escondido (la música terminó o se cerró desde la notificación): no se trae ninguna pantalla al frente
+            getViewManager().removeTop(this);
+        } else {
+            // Igual que TV: corrige el orden de las vistas en ViewManager
+            getViewManager().startParentView(this);
+        }
         super.finishReally();
         releasePlayer();
         MobilePlaybackService.stop(this); // sale la notificación
@@ -427,6 +437,9 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
     // Carga en segundo plano de las páginas que faltan de mSongList; una sola suscripción a la vez
     private Disposable mSongPager;
     private boolean mMusicSession;
+    // Instancia viva (para cerrarla desde la notificación) y si está escondida con la música sonando (atrás en Música)
+    private static PlaybackActivity sInstance;
+    private boolean mHidden;
     // Lista completa de la playlist en curso (sesión de Música): no se encoge con las recargas de página del adapter
     private List<Video> mSongList;
     private String mSongListId;
@@ -492,9 +505,26 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
         loadMoreSongs(next, page + 1);
     }
 
+    /**
+     * Notificación descartada en pausa con el reproductor escondido: la música se da por cerrada y desaparece
+     * también el mini reproductor. Si el reproductor está a la vista no se toca.
+     */
+    static void closeIfHidden() {
+        if (sInstance != null && sInstance.mHidden) {
+            sInstance.finishReally();
+        }
+    }
+
+    /** El mini reproductor solo existe en sesión de Música y mientras haya player y sesión. */
+    private void publishMiniPlayer() {
+        boolean on = mMusicSession && mPlayer != null && mSession != null && !isFinishing();
+        MiniPlayerView.publish(on ? mSession.getSession().getSessionToken() : null);
+    }
+
     private void endMusicSession() {
         stopSongPaging();
         mMusicSession = false;
+        MiniPlayerView.publish(null);
         mMusicAudioOnly = false;
         mSongList = null;
         mSongListId = null;
@@ -929,6 +959,16 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
             return;
         }
 
+        // Música: atrás esconde el reproductor y la música sigue (mini reproductor en las demás pantallas).
+        // El task singleInstance pasa al fondo y se ve la pantalla de la que vino; se saca de la pila de
+        // ViewManager para que el atrás de esa pantalla no vuelva a abrir el reproductor.
+        if (mMusicSession && mPlayer != null) {
+            mHidden = true;
+            getViewManager().removeTop(this);
+            moveTaskToBack(true);
+            return;
+        }
+
         super.onBackPressed();
     }
 
@@ -992,6 +1032,7 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
             return;
         }
         MobilePlaybackService.setSession(mSession.getSession());
+        publishMiniPlayer();
         mPlayer.addListener(new Player.EventListener() {
             @Override
             public void onPlayerStateChanged(boolean playWhenReady, int playbackState) {
@@ -1019,6 +1060,7 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
         mPlayerView.setPlayer(null);
         if (mSession != null) {
             MobilePlaybackService.setSession(null);
+            MiniPlayerView.publish(null);
             mSession.release();
             mSession = null;
         }
@@ -1235,6 +1277,7 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
             // La sesión de Música arranca en Canción (solo audio); pasa a Video solo si el usuario lo toca,
             // y esa elección se mantiene hasta salir de la sesión
             mMusicAudioOnly = mMusicSession;
+            publishMiniPlayer();
         }
         sPendingSongList = null;
         sPendingSongListId = null;
