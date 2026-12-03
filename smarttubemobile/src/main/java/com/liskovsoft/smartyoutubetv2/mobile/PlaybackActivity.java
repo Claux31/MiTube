@@ -1232,9 +1232,9 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
             mSongList = mMusicSession ? sPendingSongList : null;
             mSongListId = mMusicSession ? sPendingSongListId : null;
             pagingGroup = mMusicSession ? sPendingSongGroup : null;
-            if (!mMusicSession) {
-                mMusicAudioOnly = false;
-            }
+            // La sesión de Música arranca en Canción (solo audio); pasa a Video solo si el usuario lo toca,
+            // y esa elección se mantiene hasta salir de la sesión
+            mMusicAudioOnly = mMusicSession;
         }
         sPendingSongList = null;
         sPendingSongListId = null;

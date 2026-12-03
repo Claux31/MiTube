@@ -39,6 +39,7 @@ import com.liskovsoft.smartyoutubetv2.common.app.models.data.VideoGroup;
 import com.liskovsoft.smartyoutubetv2.common.app.models.errors.ErrorFragmentData;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.BrowsePresenter;
+import com.liskovsoft.smartyoutubetv2.common.app.presenters.ChannelUploadsPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.SearchPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.settings.AccountSettingsPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.views.BrowseView;
@@ -659,10 +660,11 @@ public class BrowseFragment extends Fragment implements BrowseView {
                     if (which == 0) {
                         if (marks.isInMusic(key)) {
                             java.util.List<String> all = new java.util.ArrayList<>();
-                            if (mUserListsAll != null) {
-                                for (Video v : mUserListsAll.videos) {
-                                    all.add(listKey(v));
-                                }
+                            // Sin Música cargada (se abrió desde Listas) las listas visibles son la referencia;
+                            // con lista vacía, remove() borraría todas las marcas
+                            List<Video> known = mUserListsAll != null ? mUserListsAll.videos : mVideos;
+                            for (Video v : known) {
+                                all.add(listKey(v));
                             }
                             marks.remove(key, all);
                             // Toast sin «Deshacer»: la librería material no está en las dependencias del módulo
@@ -1167,9 +1169,19 @@ public class BrowseFragment extends Fragment implements BrowseView {
 
     private void onVideoClicked(Video video) {
         Log.d(TAG, "click video id=" + video.videoId);
+        // Lista o mix: sin video, o con video pero con insignia «Mix» y sin duración (los mixes de Música traen el primer
+        // tema y la lista; sin esto el presenter abre ese tema suelto). Las canciones sueltas tienen duración y no son mix.
+        final boolean isList = video.hasPlaylist() && (!video.hasVideo() || video.isMix());
+        // Lo decide la sección, no el contenido: todo lo de Música suena como música (también «Tus listas» y videos
+        // colados); las listas de otras secciones van al reproductor de video
         PlaybackActivity.sOpenedFromMusic = mSelectedSectionId == MediaGroup.TYPE_MUSIC;
         PlaybackActivity.sOriginFresh = true;
-        if (PlaybackActivity.sOpenedFromMusic) {
+        if (isList && PlaybackActivity.sOpenedFromMusic && video.hasVideo()) {
+            // Mix de Música: pantalla de lista (ChannelUploadsActivity) en modo música, no el primer tema suelto
+            ChannelUploadsPresenter.instance(requireContext()).openChannel(video);
+            return;
+        }
+        if (PlaybackActivity.sOpenedFromMusic && !isList) {
             PlaybackActivity.applyMusicMix(video);
         }
         if (mBrowsePresenter != null) {
