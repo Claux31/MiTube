@@ -602,8 +602,8 @@ public class BrowseFragment extends Fragment implements BrowseView {
     }
 
     /**
-     * Fila «Tus listas»: solo las marcadas como música; si no hay ninguna marcada, todas
-     * (así se puede marcar desde ahí). Filtra la lista ya cargada, sin red.
+     * Fila «Tus listas»: sin elección previa, todas; con elección, solo las guardadas
+     * (si no queda ninguna, la fila se esconde). Filtra la lista ya cargada, sin red.
      */
     private void applyUserListsFilter() {
         if (mUserListsAll == null) {
@@ -611,18 +611,17 @@ public class BrowseFragment extends Fragment implements BrowseView {
             return;
         }
         MusicLists marks = MusicLists.get(requireContext());
-        if (!marks.hasAny()) {
+        if (!marks.isChosen()) {
             mUserListsRow = mUserListsAll;
             return;
         }
         MusicRow filtered = new MusicRow(Integer.MIN_VALUE, mUserListsAll.title);
         for (Video v : mUserListsAll.videos) {
-            if (marks.isMarked(listKey(v))) {
+            if (marks.isInMusic(listKey(v))) {
                 filtered.videos.add(v);
             }
         }
-        // Marcas de listas que ya no existen: mejor mostrar todas que una fila vacía
-        mUserListsRow = filtered.videos.isEmpty() ? mUserListsAll : filtered;
+        mUserListsRow = filtered.videos.isEmpty() ? null : filtered;
     }
 
     /** Clave de una lista: su playlistId; si viene vacío, el channelId «VL…» sin el prefijo VL. */
@@ -652,13 +651,26 @@ public class BrowseFragment extends Fragment implements BrowseView {
         }
         final MusicLists marks = MusicLists.get(requireContext());
         final CharSequence[] items = {
-                getString(marks.isMarked(key) ? R.string.mobile_music_unmark : R.string.mobile_music_mark),
+                getString(marks.isInMusic(key) ? R.string.mobile_music_unmark : R.string.mobile_music_mark),
                 getString(R.string.mobile_music_more_options)
         };
         new android.app.AlertDialog.Builder(requireContext(), android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setItems(items, (d, which) -> {
                     if (which == 0) {
-                        marks.toggle(key);
+                        if (marks.isInMusic(key)) {
+                            java.util.List<String> all = new java.util.ArrayList<>();
+                            if (mUserListsAll != null) {
+                                for (Video v : mUserListsAll.videos) {
+                                    all.add(listKey(v));
+                                }
+                            }
+                            marks.remove(key, all);
+                            // Toast sin «Deshacer»: la librería material no está en las dependencias del módulo
+                            android.widget.Toast.makeText(requireContext(), R.string.mobile_music_removed,
+                                    android.widget.Toast.LENGTH_SHORT).show();
+                        } else {
+                            marks.add(key);
+                        }
                         applyUserListsFilter();
                         notifyVideos();
                     } else {
