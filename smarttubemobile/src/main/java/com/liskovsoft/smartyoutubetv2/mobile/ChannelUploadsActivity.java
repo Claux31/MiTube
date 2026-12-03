@@ -1,6 +1,7 @@
 package com.liskovsoft.smartyoutubetv2.mobile;
 
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.text.TextUtils;
 import android.view.View;
 import android.widget.TextView;
@@ -23,6 +24,10 @@ import java.util.List;
  * Equivale a ChannelUploadsActivity + ChannelUploadsFragment (TV), sin Leanback.
  */
 public class ChannelUploadsActivity extends MobileActivity implements ChannelUploadsView {
+    // Última marca de origen consumida y cuándo: una segunda apertura muy seguida (sOriginFresh ya consumido) la reutiliza
+    private static boolean sLastFromMusic;
+    private static long sLastConsumedAt;
+    private static final long REUSE_WINDOW_MS = 1500;
     private ChannelUploadsPresenter mPresenter;
     private final List<Video> mVideos = new ArrayList<>();
     private PlaylistVideoAdapter mAdapter;
@@ -40,7 +45,14 @@ public class ChannelUploadsActivity extends MobileActivity implements ChannelUpl
         super.onCreate(savedInstanceState);
 
         // ¿Se llegó aquí desde la sección Música? Se consume la marca para que no quede colgada
-        mFromMusic = PlaybackActivity.sOriginFresh && PlaybackActivity.sOpenedFromMusic;
+        long now = SystemClock.uptimeMillis();
+        if (PlaybackActivity.sOriginFresh) {
+            mFromMusic = PlaybackActivity.sOpenedFromMusic;
+            sLastFromMusic = mFromMusic;
+            sLastConsumedAt = now;
+        } else {
+            mFromMusic = sLastConsumedAt != 0 && now - sLastConsumedAt < REUSE_WINDOW_MS && sLastFromMusic;
+        }
         PlaybackActivity.sOriginFresh = false;
 
         setContentView(R.layout.activity_channel_uploads);

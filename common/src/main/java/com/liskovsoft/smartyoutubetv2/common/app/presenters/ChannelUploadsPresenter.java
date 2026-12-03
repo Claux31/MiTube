@@ -145,7 +145,7 @@ public class ChannelUploadsPresenter extends BasePresenter<ChannelUploadsView> i
         getViewManager().startView(ChannelUploadsView.class);
 
         if (getView() != null) {
-            update(item);
+            update(item, true);
         }
     }
 
@@ -232,16 +232,16 @@ public class ChannelUploadsPresenter extends BasePresenter<ChannelUploadsView> i
                 );
     }
 
-    private void update(Video item) {
+    private void update(Video item, boolean startView) {
         // Liked music fix - not all videos displayed. The behavior with other playlists is buggy.
         if (Helpers.equals(item.playlistId, Video.PLAYLIST_LIKED_MUSIC)) {
             update(item.getGroup());
         } else {
-            update(obtainUploadsObservable(item));
+            update(obtainUploadsObservable(item), startView);
         }
     }
 
-    private void update(Observable<MediaGroup> group) {
+    private void update(Observable<MediaGroup> group, boolean startView) {
         Log.d(TAG, "update: Start loading a group...");
 
         disposeActions();
@@ -250,7 +250,7 @@ public class ChannelUploadsPresenter extends BasePresenter<ChannelUploadsView> i
 
         mUpdateAction = group
                 .subscribe(
-                        this::update,
+                        mediaGroup -> update(mediaGroup, startView),
                         error -> {
                             Log.e(TAG, "update error: %s", error.getMessage());
                             getView().showProgressBar(false);
@@ -260,8 +260,18 @@ public class ChannelUploadsPresenter extends BasePresenter<ChannelUploadsView> i
     }
 
     public void update(MediaGroup mediaGroup) {
-        // The view could be running in the background
-        getViewManager().startView(ChannelUploadsView.class);
+        update(mediaGroup, true);
+    }
+
+    /**
+     * startView=false cuando la recarga nace de la propia vista (refresh desde onViewInitialized): la vista ya se esta
+     * abriendo y pedir otra instancia de la actividad la duplicaria (el guard de ViewManager aun no la ve arriba).
+     */
+    private void update(MediaGroup mediaGroup, boolean startView) {
+        if (startView) {
+            // The view could be running in the background
+            getViewManager().startView(ChannelUploadsView.class);
+        }
 
         if (getView() == null) { // starting from outside (e.g. MediaServiceManager)
             mPendingGroup = mediaGroup; // start loading from this group
@@ -349,10 +359,10 @@ public class ChannelUploadsPresenter extends BasePresenter<ChannelUploadsView> i
 
         if (mPendingGroup != null) {
             getView().clear();
-            update(mPendingGroup);
+            update(mPendingGroup, false);
         } else if (mChannel != null) {
             getView().clear();
-            update(mChannel);
+            update(mChannel, false);
         }
     }
 }
