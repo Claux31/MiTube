@@ -48,6 +48,7 @@ import com.liskovsoft.smartyoutubetv2.common.misc.MediaServiceManager;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Implementación móvil de BrowseView. Equivale a BrowseFragment (TV).<br/>
@@ -734,12 +735,18 @@ public class BrowseFragment extends Fragment implements BrowseView {
      */
     private void addVideos(VideoGroup group, boolean prepend) {
         List<Video> toAdd = new ArrayList<>();
+        boolean music = isMusic();
 
         // NOTA: no se usa group.getVideos(): lanza NullPointerException si el grupo no tiene lista
         for (int i = 0; i < group.getSize(); i++) {
             Video video = group.get(i);
 
             if (video == null || video.isContinuation() || mVideos.contains(video) || toAdd.contains(video)) {
+                continue;
+            }
+
+            // En Música las tarjetas que no son música se descartan (así no crean filas vacías: ver toAdd.isEmpty())
+            if (music && !isMusicCard(video)) {
                 continue;
             }
 
@@ -766,6 +773,53 @@ public class BrowseFragment extends Fragment implements BrowseView {
             }
             row.videos.addAll(toAdd);
         }
+    }
+
+    // Títulos de video suelto que no son música (reacciones, reseñas, podcasts...). Minúsculas.
+    private static final String[] NON_MUSIC_WORDS = {
+            "reaction", "reacting", "react to", "reacción", "reaccion", "reaccionando", "first time",
+            "primera vez", "listening to", "review", "reseña", "analysis", "analyzing", "análisis",
+            "analisis", "podcast", "vlog"
+    };
+    private static final long MAX_MUSIC_VIDEO_MS = 20 * 60 * 1000;
+
+    /**
+     * Solo en Música: se queda la tarjeta "Song", o cualquier lista/mix/álbum/chart (sin videoId o mix);
+     * un video suelto se descarta si su título trae palabras de reacción/reseña/podcast o dura más de 20 min.
+     */
+    private static boolean isMusicCard(Video video) {
+        if (isSongCard(video)) {
+            return true;
+        }
+        if (video.videoId == null || video.isMix()) {
+            return true;
+        }
+        if (video.getDurationMs() > MAX_MUSIC_VIDEO_MS) {
+            return false;
+        }
+        if (video.title != null) {
+            String t = video.title.toLowerCase(Locale.ROOT);
+            for (String w : NON_MUSIC_WORDS) {
+                if (t.contains(w)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private static boolean isSongCard(Video video) {
+        CharSequence second = video.getSecondTitle();
+        if (second == null) {
+            return false;
+        }
+        for (String part : second.toString().split(Video.TERTIARY_TEXT_DELIM)) {
+            String p = part.trim();
+            if (p.equalsIgnoreCase("song") || p.equalsIgnoreCase("canción") || p.equalsIgnoreCase("cancion")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // ---- Contrato BrowseView ----
