@@ -13,6 +13,7 @@ import android.support.v4.media.session.MediaSessionCompat;
 import android.support.v4.media.session.PlaybackStateCompat;
 import android.util.AttributeSet;
 import android.view.MotionEvent;
+import android.view.VelocityTracker;
 import android.view.ViewConfiguration;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
@@ -57,6 +58,10 @@ public class MiniPlayerView extends FrameLayout {
     private boolean mImeOpen;
     private final int mOpenSlop;
     private float mDownY;
+    private float mDownX;
+    private boolean mSwiping;
+    private VelocityTracker mVelocity;
+    private final ImageButton mClose;
     private boolean mOpenedByDrag;
 
     private final MediaControllerCompat.Callback mCallback = new MediaControllerCompat.Callback() {
@@ -96,10 +101,12 @@ public class MiniPlayerView extends FrameLayout {
         mArtist = findViewById(R.id.mini_artist);
         mToggle = findViewById(R.id.mini_toggle);
         mProgress = findViewById(R.id.mini_progress);
+        mClose = findViewById(R.id.mini_close);
 
         mOpenSlop = ViewConfiguration.get(context).getScaledTouchSlop();
         // Tocar la barra: vuelve la instancia viva del reproductor, sin pasar por setVideo (no recarga nada)
         setOnClickListener(v -> openPlayer());
+        mClose.setOnClickListener(v -> PlaybackActivity.closeMusic(getContext()));
         mToggle.setOnClickListener(v -> {
             if (mController == null) {
                 return;
@@ -136,26 +143,82 @@ public class MiniPlayerView extends FrameLayout {
         return null;
     }
 
-    /** Arrastrar la barra hacia arriba (un poco más que el umbral de toque) abre el reproductor igual que tocarla. */
+    /**
+     * Gestos de la barra, decididos por la dirección dominante pasado el slop: hacia arriba abre el reproductor igual que
+     * tocarla; hacia un lado la barra sigue al dedo y, si pasa el 40 % del ancho o va rápido, sale y cierra la música.
+     */
     @Override
     public boolean onTouchEvent(MotionEvent event) {
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
-                mDownY = event.getY();
+                mDownY = event.getRawY();
+                mDownX = event.getRawX();
                 mOpenedByDrag = false;
+                mSwiping = false;
+                if (mVelocity == null) {
+                    mVelocity = VelocityTracker.obtain();
+                } else {
+                    mVelocity.clear();
+                }
+                mVelocity.addMovement(event);
+                animate().cancel();
                 break;
             case MotionEvent.ACTION_MOVE:
-                if (!mOpenedByDrag && mDownY - event.getY() > mOpenSlop * 2) {
-                    mOpenedByDrag = true;
-                    setPressed(false);
-                    openPlayer();
+                if (mVelocity != null) {
+                    mVelocity.addMovement(event);
+                }
+                float dx = event.getRawX() - mDownX;
+                float dy = event.getRawY() - mDownY;
+                if (mSwiping) {
+                    setTranslationX(dx);
+                } else if (!mOpenedByDrag) {
+                    if (Math.abs(dx) > mOpenSlop && Math.abs(dx) > Math.abs(dy)) {
+                        mSwiping = true;
+                        setPressed(false);
+                        if (getParent() != null) {
+                            getParent().requestDisallowInterceptTouchEvent(true); // el menú lateral no debe quitarnos el gesto
+                        }
+                        setTranslationX(dx);
+                    } else if (-dy > mOpenSlop * 2 && -dy > Math.abs(dx)) {
+                        mOpenedByDrag = true;
+                        setPressed(false);
+                        openPlayer();
+                    }
+                }
+                break;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                if (mSwiping) {
+                    mVelocity.addMovement(event);
+                    endSwipe(event.getActionMasked() == MotionEvent.ACTION_UP);
+                    mSwiping = false;
+                    return true;
                 }
                 break;
             default:
                 break;
         }
-        // Tras abrir con el arrastre, el resto del gesto no debe contar como toque
-        return mOpenedByDrag || super.onTouchEvent(event);
+        // Tras abrir con el arrastre o al deslizar, el resto del gesto no debe contar como toque
+        return mOpenedByDrag || mSwiping || super.onTouchEvent(event);
+    }
+
+    /** Al soltar: pasó el 40 % del ancho o iba rápido hacia ese lado = sale y cierra; si no, vuelve a su lugar. */
+    private void endSwipe(boolean up) {
+        float density = getResources().getDisplayMetrics().density;
+        mVelocity.computeCurrentVelocity(1000);
+        float tx = getTranslationX();
+        float vx = mVelocity.getXVelocity();
+        boolean far = Math.abs(tx) > getWidth() * 0.4f;
+        boolean fast = Math.abs(vx) > 800 * density && vx * tx > 0;
+        if (up && (far || fast)) {
+            float target = tx < 0 ? -getWidth() : getWidth();
+            animate().translationX(target).setDuration(150).withEndAction(() -> {
+                PlaybackActivity.closeMusic(getContext());
+                setTranslationX(0f); // la barra queda oculta; lista para la próxima música
+            }).start();
+        } else {
+            animate().translationX(0f).setDuration(180).start();
+        }
     }
 
     /** null = ya no hay música: todas las barras visibles se ocultan. */
@@ -201,6 +264,10 @@ public class MiniPlayerView extends FrameLayout {
 
     @Override
     protected void onDetachedFromWindow() {
+        if (mVelocity != null) {
+            mVelocity.recycle();
+            mVelocity = null;
+        }
         sActive.remove(this);
         disconnect();
         super.onDetachedFromWindow();

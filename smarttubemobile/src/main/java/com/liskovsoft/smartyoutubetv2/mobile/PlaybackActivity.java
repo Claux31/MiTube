@@ -1,6 +1,7 @@
 package com.liskovsoft.smartyoutubetv2.mobile;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.os.Build;
@@ -43,6 +44,7 @@ import com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo;
 import com.liskovsoft.youtubeapi.service.YouTubeServiceManager;
 import io.reactivex.disposables.Disposable;
 import com.liskovsoft.sharedutils.mylogger.Log;
+import com.liskovsoft.smartyoutubetv2.common.app.views.ViewManager;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Playlist;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.VideoGroup;
@@ -550,6 +552,19 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
     static void closeIfHidden() {
         if (sInstance != null && sInstance.mHidden) {
             sInstance.finishReally();
+        }
+    }
+
+    /**
+     * X o deslizar el mini reproductor: para la música de verdad. Termina el reproductor (sesión, player, notificación
+     * y mini barra); sin instancia viva solo asegura que no quede barra ni servicio.
+     */
+    static void closeMusic(Context context) {
+        if (sInstance != null) {
+            sInstance.finishReally();
+        } else {
+            MiniPlayerView.publish(null);
+            MobilePlaybackService.stop(context);
         }
     }
 
@@ -1077,19 +1092,37 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
      */
     private void hideToMiniBar() {
         mHidden = true;
+        Class<? extends Activity> below = activityBelow();
         getViewManager().removeTop(this);
-        Class<?> topView = getViewManager().getTopView();
-        Class<? extends Activity> below = topView != null ? getViewManager().getActivity(topView) : null;
-        if (below == null || below == PlaybackActivity.class) {
-            below = MainActivity.class;
-        }
         startActivity(new Intent(this, below).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
         overridePendingTransition(0, 0);
+        // Pase lo que pase con la animación o el cambio de pantalla, de aquí en adelante este reproductor no se dibuja;
+        // onStart (resetContent) lo vuelve a mostrar cuando se abra desde el mini reproductor
+        mContent.setVisibility(View.INVISIBLE);
+    }
+
+    /**
+     * Pantalla que está justo debajo del reproductor en la pila de ViewManager (a la que se vuelve al minimizar).
+     * Sin dato fiable, MainActivity.
+     */
+    private Class<? extends Activity> activityBelow() {
+        ViewManager vm = getViewManager();
+        Class<?> topView = vm.getTopView();
+        Class<? extends Activity> top = topView != null ? vm.getActivity(topView) : null;
+        if (top == PlaybackActivity.class) {
+            // Este reproductor aún está arriba de la pila: se saca un momento para ver quién queda debajo
+            vm.removeTop(this);
+            topView = vm.getTopView();
+            top = topView != null ? vm.getActivity(topView) : null;
+            vm.addTop(this);
+        }
+        return top == null || top == PlaybackActivity.class ? MainActivity.class : top;
     }
 
     private void resetContent() {
         mContent.animate().cancel();
         mContent.setTranslationY(0f);
+        mContent.setVisibility(View.VISIBLE);
         clearClip();
         mLeaving = false;
     }
@@ -1097,10 +1130,11 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
     /**
      * Recorta el dibujo en el borde superior de la barra inferior de la pantalla de atrás (medido, no estimado): lo que baja
      * se va por debajo de la barra y la barra, que se ve por la ventana translúcida, queda siempre por encima. El recorte va
-     * en el contenedor padre porque el de la vista hija se trasladaría con ella. Sin barra visible no se recorta.
+     * en el contenedor padre porque el de la vista hija se trasladaría con ella. Solo se recorta si la pantalla de debajo
+     * es MainActivity: la barra es suya y, con otra pantalla encima (lista, Búsqueda), mediría una posición fantasma.
      */
     private void applyClip() {
-        int limit = BrowseFragment.bottomBarTopOnScreen();
+        int limit = activityBelow() == MainActivity.class ? BrowseFragment.bottomBarTopOnScreen() : -1;
         ViewGroup parent = (ViewGroup) mContent.getParent();
         if (limit < 0) {
             parent.setClipBounds(null);
