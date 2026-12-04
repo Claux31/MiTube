@@ -1230,6 +1230,8 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
         } else {
             applyBarsForOrientation(); // solo restablece el modo de recorte
             restoreSystemBars(this);
+            // El padding de horizontal no siempre se recibe de vuelta por insets: se quita a mano
+            mPlayerView.findViewById(R.id.playback_controls_root).setPadding(0, 0, 0, 0);
             ViewCompat.requestApplyInsets(findViewById(android.R.id.content));
 
             if (mReleaseOrientationLock) {
