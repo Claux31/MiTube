@@ -68,7 +68,13 @@ dependencies {
 
     //////// BEGIN EXOPLAYER /////////
 
-    implementation project(':exoplayer-library')
+    // Solo los módulos que el código usa (no el agregado 'library' con ffmpeg/flac/etc.)
+    implementation project(':exoplayer-library-core')
+    implementation project(':exoplayer-library-ui')
+    implementation project(':exoplayer-library-hls')
+    implementation project(':exoplayer-library-dash')
+    implementation project(':exoplayer-library-sabr')
+    implementation project(':exoplayer-library-smoothstreaming') // lo usa ExoMediaSourceFactory
     implementation project(':exoplayer-extension-okhttp')
     implementation project(':exoplayer-extension-cronet')
 
