@@ -64,7 +64,6 @@ dependencies {
 
     implementation 'androidx.appcompat:appcompat:' + appCompatXVersion
     implementation 'androidx.annotation:annotation:' + annotationXVersion
-    implementation 'androidx.multidex:multidex:' + multiDexVersion
     implementation 'androidx.work:work-runtime:' + workVersion
     implementation 'org.conscrypt:conscrypt-android:' + conscryptVersion
 

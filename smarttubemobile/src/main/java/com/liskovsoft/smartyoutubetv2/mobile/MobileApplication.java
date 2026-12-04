@@ -1,9 +1,9 @@
 package com.liskovsoft.smartyoutubetv2.mobile;
 
+import android.app.Application;
 import android.content.Intent;
 
 import androidx.annotation.NonNull;
-import androidx.multidex.MultiDexApplication;
 import androidx.work.Configuration;
 
 import com.liskovsoft.smartyoutubetv2.common.app.views.AppDialogView;
@@ -25,7 +25,7 @@ import java.security.Security;
  * Equivalente móvil de MainApplication (TV).<br/>
  * Fase 1: solo el arranque base. El registro de pantallas en ViewManager se agrega en la Fase 2.
  */
-public class MobileApplication extends MultiDexApplication implements Configuration.Provider {
+public class MobileApplication extends Application implements Configuration.Provider {
     static {
         // Igual que TV: evita la limitación de ancho de banda de YouTube
         System.setProperty("http.keepAlive", "false");
