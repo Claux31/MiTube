@@ -247,12 +247,6 @@ public abstract class BasePlayerController implements PlayerEventListener {
     }
 
     @Override
-    public boolean onKeyDown(int keyCode) {
-        // NOP
-        return false;
-    }
-
-    @Override
     public void onTrackSelected(FormatItem track) {
         // NOP
     }

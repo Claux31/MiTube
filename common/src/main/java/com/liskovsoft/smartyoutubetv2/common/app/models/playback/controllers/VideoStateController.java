@@ -142,18 +142,6 @@ public class VideoStateController extends BasePlayerController {
     }
 
     @Override
-    public boolean onKeyDown(int keyCode) {
-        mSleepTimerStartMs = System.currentTimeMillis();
-
-        // Remove error msg if needed
-        if (getPlayer() != null && getPlayerData().getSleepTimerHours() > 0) {
-            getPlayer().setVideo(getVideo());
-        }
-
-        return false;
-    }
-
-    @Override
     public void onTickle() {
         if (getPlayer() == null || !getPlayer().isEngineInitialized()) {
             return;

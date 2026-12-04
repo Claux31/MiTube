@@ -363,11 +363,6 @@ public class PlaybackPresenter extends BasePresenter<PlaybackView> implements Pl
     }
 
     @Override
-    public boolean onKeyDown(int keyCode) {
-        return chainProcess(listener -> listener.onKeyDown(keyCode));
-    }
-
-    @Override
     public void onVideoLoaded(Video item) {
         process(listener -> listener.onVideoLoaded(item));
     }

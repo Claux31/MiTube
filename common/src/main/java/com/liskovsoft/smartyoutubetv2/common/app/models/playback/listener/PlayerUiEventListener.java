@@ -10,7 +10,6 @@ public interface PlayerUiEventListener {
     boolean onNextClicked();
     void onPlayClicked();
     void onPauseClicked();
-    boolean onKeyDown(int keyCode);
     void onButtonClicked(int buttonId, int buttonState);
     void onButtonLongClicked(int buttonId, int buttonState);
     void onControlsShown(boolean shown);

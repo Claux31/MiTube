@@ -191,13 +191,6 @@ public class VideoLoaderController extends BasePlayerController {
             getPlayer().showControls(false);
     }
 
-    @Override
-    public boolean onKeyDown(int keyCode) {
-        Utils.removeCallbacks(mRestartEngine);
-
-        return false;
-    }
-
     /**
      * Force load and play!
      */

@@ -2,9 +2,7 @@ package com.liskovsoft.smartyoutubetv2.common.app.models.playback.controllers;
 
 import android.os.Handler;
 import android.os.Looper;
-import android.view.KeyEvent;
 
-import com.liskovsoft.googlecommon.common.helpers.ServiceHelper;
 import com.liskovsoft.mediaserviceinterfaces.MediaItemService;
 import com.liskovsoft.mediaserviceinterfaces.ServiceManager;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup;
@@ -13,7 +11,6 @@ import com.liskovsoft.mediaserviceinterfaces.data.MediaItemMetadata;
 import com.liskovsoft.mediaserviceinterfaces.data.NotificationState;
 import com.liskovsoft.mediaserviceinterfaces.data.PlaylistInfo;
 import com.liskovsoft.sharedutils.helpers.Helpers;
-import com.liskovsoft.sharedutils.helpers.KeyHelpers;
 import com.liskovsoft.sharedutils.helpers.MessageHelpers;
 import com.liskovsoft.sharedutils.mylogger.Log;
 import com.liskovsoft.sharedutils.rx.RxHelper;
@@ -50,7 +47,6 @@ import java.util.List;
 
 public class PlayerUIController extends BasePlayerController {
     private static final String TAG = PlayerUIController.class.getSimpleName();
-    private static final long SUGGESTIONS_RESET_TIMEOUT_MS = 500;
     private final Handler mHandler;
     private final MediaItemService mMediaItemService;
     private SuggestionsController mSuggestionsController;
@@ -59,13 +55,6 @@ public class PlayerUIController extends BasePlayerController {
     private boolean mEngineReady;
     private boolean mDebugViewEnabled;
     private boolean mIsMetadataLoaded;
-    private long mOverlayHideTimeMs;
-    private final Runnable mSuggestionsResetHandler = () -> {
-        if (getPlayer() == null) {
-            return;
-        }
-        getPlayer().resetSuggestedPosition();
-    };
     private final Runnable mUiAutoHideHandler = () -> {
         if (getPlayer() == null) {
             return;
@@ -75,7 +64,6 @@ public class PlayerUIController extends BasePlayerController {
         if (getPlayer().isPlaying() && !getAppDialogPresenter().isDialogShown()) {
             if (getPlayer().isControlsShown()) { // don't hide when suggestions is shown
                 getPlayer().showOverlay(false);
-                mOverlayHideTimeMs = System.currentTimeMillis();
             }
         } else {
             // in seeking state? doing recheck...
@@ -122,29 +110,6 @@ public class PlayerUIController extends BasePlayerController {
         if (shown) {
             enableUiAutoHideTimeout();
         }
-    }
-
-    @Override
-    public boolean onKeyDown(int keyCode) {
-        disableUiAutoHideTimeout();
-        disableSuggestionsResetTimeout();
-
-        if (getPlayer() == null) {
-            return false;
-        }
-
-        boolean isHandled = handleBackKey(keyCode) || handleMenuKey(keyCode)
-                || handleConfirmKey(keyCode) || handleStopKey(keyCode) || handleNumKeys(keyCode)
-                || handlePlayPauseKey(keyCode) || handleLeftRightSkip(keyCode) || handleUpDownSkip(keyCode)
-                || handleUpSkip(keyCode);
-
-        if (isHandled) {
-            return true; // don't show UI
-        }
-
-        enableUiAutoHideTimeout();
-
-        return false;
     }
 
     private void onSubtitleClicked(int buttonState) {
@@ -654,22 +619,8 @@ public class PlayerUIController extends BasePlayerController {
         }
     }
 
-    private void disableSuggestionsResetTimeout() {
-        Log.d(TAG, "Stopping reset position timer...");
-        mHandler.removeCallbacks(mSuggestionsResetHandler);
-    }
-
-    private void enableSuggestionsResetTimeout() {
-        Log.d(TAG, "Starting reset position timer...");
-        disableSuggestionsResetTimeout();
-        if (mEngineReady) {
-            mHandler.postDelayed(mSuggestionsResetHandler, SUGGESTIONS_RESET_TIMEOUT_MS);
-        }
-    }
-
     private void disposeTimeouts() {
         disableUiAutoHideTimeout();
-        disableSuggestionsResetTimeout();
     }
 
     private void callMediaItemObservable(MediaItemObservable callable) {
@@ -683,163 +634,6 @@ public class PlayerUIController extends BasePlayerController {
         Observable<Void> observable = callable.call(video.mediaItem != null ? video.mediaItem : video.toMediaItem());
 
         RxHelper.execute(observable);
-    }
-
-    private boolean handleBackKey(int keyCode) {
-        if (KeyHelpers.isBackKey(keyCode)) {
-            enableSuggestionsResetTimeout();
-
-            // Close unplayable videos with single back click
-            // Cause the background playback bugs if not to check for upcoming or unplayable!!!
-            // To reproduce the bug:
-            // 1) Set bg black to "Only audio when pressing HOME"
-            // 2) Enable "keep finished activities"
-            // 3) Close the video when it fully finished and ready to skip to the next
-            if (getVideo() != null && getPlayer() != null &&
-                    (getVideo().isUnplayable || getVideo().isUpcoming) && getPlayer().isControlsShown()) {
-                getPlayer().finish();
-            }
-
-            // Back key cooling
-            if (System.currentTimeMillis() - mOverlayHideTimeMs < 1_000) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private boolean handleMenuKey(int keyCode) {
-        boolean controlsShown = getPlayer().isOverlayShown();
-        boolean suggestionsShown = getPlayer().isSuggestionsShown();
-
-        if (KeyHelpers.isMenuKey(keyCode) && !suggestionsShown) {
-            getPlayer().showOverlay(!controlsShown);
-
-            if (controlsShown) {
-                enableSuggestionsResetTimeout();
-            }
-        }
-
-        return false;
-    }
-
-    private boolean handleConfirmKey(int keyCode) {
-        if (getPlayer() == null) {
-            return false;
-        }
-
-        boolean controlsShown = getPlayer().isOverlayShown();
-
-        if (KeyHelpers.isConfirmKey(keyCode) && !controlsShown) {
-            switch (getPlayerData().getOKButtonBehavior()) {
-                case PlayerData.OK_ONLY_UI:
-                    getPlayer().showOverlay(true);
-                    return true; // don't show ui
-                case PlayerData.OK_UI_AND_PAUSE:
-                    // NOP
-                    break;
-                case PlayerData.OK_ONLY_PAUSE:
-                    getPlayer().setPlayWhenReady(!getPlayer().getPlayWhenReady());
-                    return true; // don't show ui
-                case PlayerData.OK_TOGGLE_SPEED:
-                    getMainController().onButtonClicked(R.id.action_video_speed, getPlayer().getButtonState(R.id.action_video_speed));
-                    float speed = getPlayerData().getSpeed();
-                    MessageHelpers.showMessage(getContext(), String.format("%sx", speed));
-                    return true;
-            }
-        }
-
-        return false;
-    }
-
-    private boolean handleStopKey(int keyCode) {
-        if (KeyHelpers.isStopKey(keyCode)) {
-            if (getPlayer() != null) {
-                getPlayer().finish();
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private boolean handleNumKeys(int keyCode) {
-        if (getPlayerData().isNumberKeySeekEnabled() && keyCode >= KeyEvent.KEYCODE_0 && keyCode <= KeyEvent.KEYCODE_9) {
-            if (getPlayer() != null && getPlayer().getDurationMs() > 0) {
-                float seekPercent = (keyCode - KeyEvent.KEYCODE_0) / 10f;
-                long positionMs = (long) (getPlayer().getDurationMs() * seekPercent);
-                getPlayer().setPositionMs(positionMs);
-                getController(VideoStateController.class).onSeekPositionChanged(positionMs); // disable live window
-                MessageHelpers.showMessage(getContext(), ServiceHelper.millisToTimeText(positionMs));
-            }
-        }
-
-        return false;
-    }
-
-    private boolean handlePlayPauseKey(int keyCode) {
-        if (keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE && getPlayer() != null) {
-            getPlayer().setPlayWhenReady(!getPlayer().getPlayWhenReady());
-            enableUiAutoHideTimeout(); // TODO: move out somehow
-            return true;
-        }
-
-        return false;
-    }
-
-    private boolean handleLeftRightSkip(int keyCode) {
-        if (getPlayer() == null || getPlayer().isOverlayShown() || getVideo() == null ||
-                (getVideo().belongsToShortsGroup() && !getPlayerTweaksData().isQuickSkipShortsEnabled() ||
-                (!getVideo().belongsToShortsGroup() && !getPlayerTweaksData().isQuickSkipVideosEnabled()))) {
-            return false;
-        }
-
-        if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
-            getMainController().onNextClicked();
-            return true; // hide ui
-        }
-
-        if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
-            getMainController().onPreviousClicked();
-            return true; // hide ui
-        }
-
-        return false;
-    }
-
-    private boolean handleUpDownSkip(int keyCode) {
-        if (getPlayer() == null || getPlayer().isOverlayShown() || getVideo() == null
-                || (getVideo().belongsToShortsGroup() && !getPlayerTweaksData().isQuickSkipShortsAltEnabled()
-                    || (!getVideo().belongsToShortsGroup() && !getPlayerTweaksData().isQuickSkipVideosAltEnabled()))) {
-            return false;
-        }
-
-        if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
-            getMainController().onNextClicked();
-            return true; // hide ui
-        }
-
-        if (keyCode == KeyEvent.KEYCODE_DPAD_UP) {
-            getMainController().onPreviousClicked();
-            return true; // hide ui
-        }
-
-        return false;
-    }
-
-    private boolean handleUpSkip(int keyCode) {
-        if (getPlayer() == null || getPlayer().isOverlayShown() || getVideo() == null
-                || getVideo().belongsToShortsGroup() || !getPlayerTweaksData().isQuickSkipChaptersEnabled()) {
-            return false;
-        }
-
-        if (keyCode == KeyEvent.KEYCODE_DPAD_UP) {
-            getController(SuggestionsController.class).onNextChapter();
-            return true; // hide ui
-        }
-
-        return false;
     }
 
     private interface MediaItemObservable {
