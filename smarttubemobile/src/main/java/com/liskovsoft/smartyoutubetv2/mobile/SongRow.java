@@ -1,5 +1,7 @@
 package com.liskovsoft.smartyoutubetv2.mobile;
 
+import android.util.DisplayMetrics;
+import android.util.TypedValue;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -28,6 +30,41 @@ final class SongRow {
     private SongRow() {
     }
 
+    /**
+     * Si la densidad actual no es con la que se infló la fila, vuelve a fijar en px todas las medidas del layout
+     * (item_song_row.xml: mismas cifras en dp/sp) con la actual, para que todas las filas queden iguales.
+     * Con la densidad igual no hace nada: solo compara dos floats por fila enlazada.
+     */
+    private static void refit(Holder h) {
+        DisplayMetrics dm = h.itemView.getResources().getDisplayMetrics();
+        if (dm.density == h.density && dm.scaledDensity == h.scaledDensity) {
+            return;
+        }
+        h.density = dm.density;
+        h.scaledDensity = dm.scaledDensity;
+
+        h.number.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        h.title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        h.subtitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        h.duration.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+
+        ViewGroup.LayoutParams root = h.itemView.getLayoutParams();
+        root.height = dp(64, dm);
+        h.itemView.setLayoutParams(root);
+        h.itemView.setPaddingRelative(dp(4, dm), 0, dp(4, dm), 0);
+        h.number.getLayoutParams().width = dp(32, dm);
+        ((ViewGroup.MarginLayoutParams) ((View) h.title.getParent()).getLayoutParams()).setMarginStart(dp(8, dm));
+        ((ViewGroup.MarginLayoutParams) h.subtitle.getLayoutParams()).topMargin = dp(2, dm);
+        ((ViewGroup.MarginLayoutParams) h.duration.getLayoutParams()).setMarginStart(dp(8, dm));
+        ViewGroup.LayoutParams more = h.more.getLayoutParams();
+        more.width = dp(40, dm);
+        more.height = dp(40, dm);
+    }
+
+    private static int dp(float value, DisplayMetrics dm) {
+        return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, dm));
+    }
+
     static final class Holder extends RecyclerView.ViewHolder {
         final TextView number;
         final TextView title;
@@ -42,7 +79,17 @@ final class SongRow {
             subtitle = view.findViewById(R.id.song_subtitle);
             duration = view.findViewById(R.id.song_duration);
             more = view.findViewById(R.id.song_row_more);
+            // Con qué densidad se infló esta fila (ver refit)
+            DisplayMetrics dm = view.getResources().getDisplayMetrics();
+            density = dm.density;
+            scaledDensity = dm.scaledDensity;
         }
+
+        // MotherActivity reemplaza la densidad de los Resources por la suya (2,30 en vez de 2,625 del sistema) y el
+        // sistema la restituye en cambios de configuración hasta que MotherActivity la vuelve a poner: las filas
+        // infladas en una u otra ventana salían con dp/sp distintos (unas grandes y otras chicas en la misma lista).
+        float density;
+        float scaledDensity;
     }
 
     static Holder create(@NonNull ViewGroup parent) {
@@ -60,6 +107,7 @@ final class SongRow {
 
     /** label: lo que va en lugar del número; current: canción en curso (▶ y título en color de acento). */
     static void bind(@NonNull Holder h, Video video, String label, boolean current, Listener listener) {
+        refit(h);
         h.number.setText(current ? "▶" : label);
         h.number.setTextColor(current ? ACCENT : NUMBER_COLOR); // las filas se reciclan: siempre se fija el color
         h.title.setTextColor(current ? ACCENT : TITLE_COLOR);

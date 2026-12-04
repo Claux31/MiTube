@@ -384,7 +384,7 @@ final class SongController {
             return;
         }
         Sheet sheet = mHost.getNextSongs();
-        mSheetAdapter.set(sheet);
+        mSheetAdapter.update(sheet);
         boolean empty = sheet.items.isEmpty();
         mSheetEmpty.setVisibility(empty ? View.VISIBLE : View.GONE);
         mSheetList.setVisibility(empty ? View.GONE : View.VISIBLE);
@@ -491,6 +491,38 @@ final class SongController {
         private int mCurrent = -1;
         private int mQueueStart;
         private int mQueueCount;
+
+        /**
+         * Actualiza con la hoja abierta: si solo se agregaron filas al final (llegó una página) o cambió la fila
+         * marcada, notifica solo eso en vez de recargar todo. Cualquier otro cambio recarga entera.
+         */
+        void update(Sheet sheet) {
+            int old = mItems.size();
+            boolean append = sheet.items.size() >= old && sheet.queueStart == mQueueStart && sheet.queueCount == mQueueCount;
+            for (int i = 0; append && i < old; i++) {
+                append = mItems.get(i) == sheet.items.get(i);
+            }
+            if (!append) {
+                set(sheet);
+                return;
+            }
+            int oldCurrent = mCurrent;
+            mCurrent = sheet.current;
+            for (int i = old; i < sheet.items.size(); i++) {
+                mItems.add(sheet.items.get(i));
+            }
+            if (sheet.items.size() > old) {
+                notifyItemRangeInserted(old, sheet.items.size() - old);
+            }
+            if (oldCurrent != mCurrent) {
+                if (oldCurrent >= 0 && oldCurrent < old) {
+                    notifyItemChanged(oldCurrent);
+                }
+                if (mCurrent >= 0 && mCurrent < old) {
+                    notifyItemChanged(mCurrent);
+                }
+            }
+        }
 
         /** null vacía la lista. */
         void set(@Nullable Sheet sheet) {

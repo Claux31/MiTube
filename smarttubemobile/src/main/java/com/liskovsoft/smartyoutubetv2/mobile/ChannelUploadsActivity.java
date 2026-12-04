@@ -128,7 +128,7 @@ public class ChannelUploadsActivity extends MobileActivity implements ChannelUpl
      */
     private void shareSongList(Video clicked) {
         String listId = !TextUtils.isEmpty(mListPlaylistId) ? mListPlaylistId : clicked.playlistId;
-        if (TextUtils.isEmpty(listId) || listId.startsWith("RD")) {
+        if (TextUtils.isEmpty(listId) || PlaybackActivity.isRadioListId(listId)) {
             return;
         }
 
