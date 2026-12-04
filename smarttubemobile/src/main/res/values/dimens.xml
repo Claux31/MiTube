@@ -5,4 +5,6 @@
     <dimen name="spacing_small">8dp</dimen>
     <dimen name="spacing_medium">16dp</dimen>
     <dimen name="spacing_large">24dp</dimen>
+    <!-- Pisa el 30sp de TV (common): SubtitleManager lo usa y en un teléfono sería enorme -->
+    <dimen name="subtitle_text_size">15sp</dimen>
 </resources>

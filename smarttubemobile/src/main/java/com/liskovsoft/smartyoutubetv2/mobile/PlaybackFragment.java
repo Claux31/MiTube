@@ -2,7 +2,6 @@ package com.liskovsoft.smartyoutubetv2.mobile;
 
 import android.app.Activity;
 import android.content.Context;
-import android.content.Intent;
 import android.content.res.Configuration;
 import android.os.Build;
 import android.os.Bundle;
@@ -12,7 +11,9 @@ import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.animation.AnimationUtils;
 import android.view.animation.DecelerateInterpolator;
+import android.view.LayoutInflater;
 import android.view.ViewGroup;
+import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
@@ -23,7 +24,11 @@ import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.activity.OnBackPressedCallback;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.core.graphics.Insets;
+import androidx.fragment.app.Fragment;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
@@ -39,6 +44,8 @@ import com.google.android.exoplayer2.SimpleExoPlayer;
 import com.google.android.exoplayer2.trackselection.AdaptiveTrackSelection;
 import com.google.android.exoplayer2.trackselection.DefaultTrackSelector;
 import com.google.android.exoplayer2.ui.PlayerView;
+import com.google.android.exoplayer2.ui.SubtitleView;
+import com.liskovsoft.smartyoutubetv2.common.exoplayer.other.SubtitleManager;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo;
 import com.liskovsoft.youtubeapi.service.YouTubeServiceManager;
@@ -70,16 +77,20 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 
+
 /**
- * Reproductor móvil a pantalla completa. Equivale a PlaybackActivity + PlaybackFragment (TV), sin Leanback.<br/>
+ * Reproductor móvil: capa a pantalla completa dentro de MainActivity (antes era PlaybackActivity, una Activity aparte).
+ * Equivale a PlaybackActivity + PlaybackFragment (TV), sin Leanback.<br/>
  * Implementa PlaybackView directamente (la plantilla es EmbedPlayerView) y usa el PlayerView estándar de ExoPlayer.<br/>
- * Ciclo de vida copiado de PlaybackFragment: el player se crea en onStart y se libera en onStop.
+ * Ciclo de vida copiado de PlaybackFragment: el player se crea en onStart y se libera en onStop (salvo música o «En marcha»).
+ * Se agrega una sola vez y se esconde (hide) al bajar con música sonando; se quita del todo al cerrar.
  * Los métodos de interfaz sin equivalente móvil (sugerencias, chat, overlay de TV...) son no-op.
  */
-public class PlaybackActivity extends MobileActivity implements PlaybackView {
-    private static final String TAG = PlaybackActivity.class.getSimpleName();
+public class PlaybackFragment extends Fragment implements PlaybackView {
+    private static final String TAG = PlaybackFragment.class.getSimpleName();
 
     private PlayerView mPlayerView;
+    private SubtitleManager mSubtitleManager;
     private SimpleExoPlayer mPlayer;
     private ExoPlayerInitializer mPlayerInitializer;
     private ExoPlayerController mExoPlayerController;
@@ -111,36 +122,72 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
     private DefaultTrackSelector mTrackSelector;
     // Barra superior del controlador: botón CC (resaltado si hay subtítulos prendidos)
     private ImageButton mCcButton;
+    // Raíz del layout del fragmento
+    private View mRoot;
+    // onDestroy ya corrió (los callbacks tardíos no deben tocar vistas)
+    private boolean mDestroyed;
+    // Cierre en curso: equivale al isFinishing() de la Activity
+    private boolean mClosing;
+    // Vista y presenter ya enlazados (un fragmento restaurado por el sistema nunca llega a onCreateView)
+    private boolean mBound;
+    // El fragmento está resumido y visible (onResume / mostrarse de nuevo); evita repetir onViewResumed
+    private boolean mLayerResumed;
+    // Atrás: activo solo mientras la capa se ve
+    private OnBackPressedCallback mBackCallback;
+
+
+    private MainActivity host() {
+        return (MainActivity) requireActivity();
+    }
+
+    private Window window() {
+        return requireActivity().getWindow();
+    }
+
+    private ViewManager getViewManager() {
+        return ViewManager.instance(requireContext());
+    }
+
+    /** Ejecuta en el hilo de UI si el fragmento sigue vivo (los callbacks de red pueden llegar tarde). */
+    private void runOnUi(Runnable action) {
+        Activity activity = getActivity();
+        if (activity != null && !mDestroyed) {
+            activity.runOnUiThread(action);
+        }
+    }
+
+    /** Fragmento destruido o cerrándose: no hay nada que actualizar. */
+    private boolean isGone() {
+        return mDestroyed || mClosing || getActivity() == null;
+    }
 
     @Override
-    protected void onCreate(Bundle savedInstanceState) {
+    public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         sInstance = this;
-
-        setContentView(R.layout.activity_playback);
-        // La ventana es translúcida (PlayerTheme): el fondo opaco lo pone el contenido, que es lo que se arrastra y se anima
-        mContent = findViewById(android.R.id.content);
-        mContent.setBackgroundColor(0xFF0F0F0F);
-        mSlop = ViewConfiguration.get(this).getScaledTouchSlop();
         // Sin animación de ventana (no se recorta): la subida la hace slideIn() sobre la vista, por encima de la barra inferior
         mEnterPending = true;
-        if (Build.VERSION.SDK_INT >= 34) {
-            overrideActivityTransition(Activity.OVERRIDE_TRANSITION_OPEN, R.anim.hold, R.anim.hold);
-        } else {
-            overridePendingTransition(R.anim.hold, R.anim.hold);
-        }
-        // Reemplaza el listener de insets de MobileActivity: en horizontal el video va sin padding
-        ViewCompat.setOnApplyWindowInsetsListener(findViewById(android.R.id.content), (v, insets) -> {
-            if (isLandscape()) {
-                v.setPadding(0, 0, 0, 0);
-            } else {
-                Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
-                v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
-            }
-            return insets;
-        });
-        mPlayerView = findViewById(R.id.playback_player_view);
-        // Solo los controles se apartan del borde curvo / recorte de cámara (el fondo translúcido y el video no se mueven).
+        mSlop = ViewConfiguration.get(requireContext()).getScaledTouchSlop();
+    }
+
+    @Nullable
+    @Override
+    public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
+        mRoot = inflater.inflate(R.layout.fragment_playback, container, false);
+        mContent = mRoot;
+        final Activity activity = requireActivity();
+
+        // El relleno de las barras del sistema lo pone MainActivity en su contenido (y lo quita en horizontal)
+        mPlayerView = mRoot.findViewById(R.id.playback_player_view);
+        // El SubtitleView propio del PlayerView respeta la posición/alineación de cada cue de YouTube (a veces a la izquierda
+        // o con una línea vacía que pinta un rectángulo). Se oculta y se usa otro, alimentado por SubtitleManager, que
+        // centra los cues abajo, quita líneas repetidas y aplica el estilo de PlayerData (igual que en TV)
+        mPlayerView.getSubtitleView().setVisibility(View.GONE);
+        SubtitleView subtitles = new SubtitleView(requireContext());
+        mPlayerView.getOverlayFrameLayout().addView(subtitles, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        mSubtitleManager = new SubtitleManager(subtitles);
+        // Solo los controles se apartan del borde curvo / recorte de cámara (el fondo y el video no se mueven).
         // En vertical el contenido ya lleva padding de barras, así que aquí no se suma nada.
         ViewCompat.setOnApplyWindowInsetsListener(mPlayerView.findViewById(R.id.playback_controls_root), (v, insets) -> {
             if (isLandscape()) {
@@ -152,14 +199,14 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
             return insets;
         });
         // La carátula se inserta justo antes del controlador: queda sobre el video y bajo los controles
-        mCover = new ImageView(this);
+        mCover = new ImageView(activity);
         mCover.setBackgroundColor(0xFF000000);
         mCover.setScaleType(ImageView.ScaleType.FIT_CENTER);
         mCover.setVisibility(View.GONE);
         View controller = mPlayerView.findViewById(com.google.android.exoplayer2.ui.R.id.exo_controller);
         mPlayerView.addView(mCover, Math.max(0, mPlayerView.indexOfChild(controller)),
                 new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        mModeSwitch = getLayoutInflater().inflate(R.layout.view_mode_switch, mPlayerView, false);
+        mModeSwitch = inflater.inflate(R.layout.view_mode_switch, mPlayerView, false);
         mModeMusic = mModeSwitch.findViewById(R.id.mode_music);
         mModeVideo = mModeSwitch.findViewById(R.id.mode_video);
         mModeMusic.setOnClickListener(v -> setAudioOnly(true));
@@ -178,12 +225,12 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
         });
         // En horizontal el selector aparece y se esconde con los controles (solo en el evento, nunca por cuadro)
         mPlayerView.setControllerVisibilityListener(visibility -> updateModeSwitchVisibility());
-        mVideoBox = findViewById(R.id.playback_video_box);
-        mList = findViewById(R.id.playback_list);
+        mVideoBox = mRoot.findViewById(R.id.playback_video_box);
+        mList = mRoot.findViewById(R.id.playback_list);
         // El botón vive dentro del controlador de ExoPlayer: aparece y se esconde con los controles
         mFullscreenButton = mPlayerView.findViewById(R.id.playback_fullscreen);
 
-        mPlaybackPresenter = PlaybackPresenter.instance(this);
+        mPlaybackPresenter = PlaybackPresenter.instance(activity);
         mAdapter = new PlaybackListAdapter((int) (160 * getResources().getDisplayMetrics().density), new PlaybackListAdapter.Listener() {
             @Override
             public void onButton(int buttonId, int currentState) {
@@ -215,20 +262,20 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
                 }
             }
         });
-        mList.setLayoutManager(new LinearLayoutManager(this));
+        mList.setLayoutManager(new LinearLayoutManager(activity));
         mList.setAdapter(mAdapter);
         // La cabecera se reenlaza varias veces al llegar los datos: sin animación de cambio para que no parpadee
         if (mList.getItemAnimator() instanceof SimpleItemAnimator) {
             ((SimpleItemAnimator) mList.getItemAnimator()).setSupportsChangeAnimations(false);
         }
 
-        mChatSheet = findViewById(R.id.live_chat_sheet);
+        mChatSheet = mRoot.findViewById(R.id.live_chat_sheet);
         mChatAdapter = new ChatAdapter();
-        RecyclerView chatList = findViewById(R.id.live_chat_list);
-        chatList.setLayoutManager(new LinearLayoutManager(this));
+        RecyclerView chatList = mRoot.findViewById(R.id.live_chat_list);
+        chatList.setLayoutManager(new LinearLayoutManager(activity));
         chatList.setAdapter(mChatAdapter);
         chatList.setItemAnimator(null); // mensajes rápidos: sin animaciones
-        findViewById(R.id.live_chat_close).setOnClickListener(v -> {
+        mRoot.findViewById(R.id.live_chat_close).setOnClickListener(v -> {
             mChatClosedByUser = true; // sigue recibiendo mensajes
             updateChatSheet();
         });
@@ -236,36 +283,47 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
         mFullscreenButton.setOnClickListener(v -> toggleFullscreen());
         // Barra superior: salir (igual que atrás), CC y ajustes. Viven en el controlador, así que se esconden con él
         // y en Shorts / pantalla de música (controlador apagado) no aparecen
-        mPlayerView.findViewById(R.id.playback_close).setOnClickListener(v -> onBackPressed());
+        mPlayerView.findViewById(R.id.playback_close).setOnClickListener(v -> handleBack());
         mCcButton = mPlayerView.findViewById(R.id.playback_cc);
         mCcButton.setOnClickListener(v -> toggleSubtitles());
         mPlayerView.findViewById(R.id.playback_settings).setOnClickListener(v -> new PlayerSettingsSheet(this, this::refreshCcButton).show());
-        mShorts = new ShortsController(this, mPlayerView, mVideoBox, mList, mFullscreenButton);
+        mShorts = new ShortsController(this, (ViewGroup) mRoot, mPlayerView, mVideoBox, mList, mFullscreenButton);
         applyLayoutForOrientation(isLandscape());
 
-        // Mientras se reproduce, la pantalla no se apaga
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-
-        mPlayerInitializer = new ExoPlayerInitializer(this);
+        mPlayerInitializer = new ExoPlayerInitializer(activity);
         mPlaybackPresenter.setView(this);
-        mExoPlayerController = new ExoPlayerController(this, interceptSongEnd(mPlaybackPresenter));
+        mExoPlayerController = new ExoPlayerController(activity, interceptSongEnd(mPlaybackPresenter));
         // Igual que TV: onViewInitialized inicia los controladores
         mPlaybackPresenter.onViewInitialized();
+        mBound = true;
 
         // Android 13+: sin este permiso la notificación (y los controles de la pantalla de bloqueo) no se muestran
         if (Build.VERSION.SDK_INT >= 33
-                && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                && activity.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 1);
         }
+        return mRoot;
     }
 
     @Override
-    protected void onStart() {
+    public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
+        super.onViewCreated(view, savedInstanceState);
+        // Se registra después de los callbacks de BrowseFragment, así que atiende primero; solo activo con la capa visible
+        mBackCallback = new OnBackPressedCallback(false) {
+            @Override
+            public void handleOnBackPressed() {
+                handleBack();
+            }
+        };
+        requireActivity().getOnBackPressedDispatcher().addCallback(getViewLifecycleOwner(), mBackCallback);
+        markVisible(true);
+    }
+
+    @Override
+    public void onStart() {
         super.onStart();
 
-        // Si volvió de minimizarse, la vista quedó encogida abajo: se restablece antes de mostrarse
-        resetContent();
-        if (mEnterPending || mHidden) {
+        if (mEnterPending && !isHidden()) {
             slideIn();
         }
 
@@ -280,42 +338,42 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
     }
 
     @Override
-    protected void onStop() {
+    public void onStop() {
         super.onStop();
+        if (!mBound) {
+            return;
+        }
 
         // Música: siempre sigue sonando. Video normal: solo con «En marcha» activado en la tuerca.
-        if (mPlayer != null && !isFinishing() && (mMusicSession || MobilePlaybackService.isVideoBackgroundEnabled(this))) {
+        Activity activity = getActivity();
+        boolean finishing = mClosing || activity == null || activity.isFinishing();
+        if (mPlayer != null && !finishing && (mMusicSession || MobilePlaybackService.isVideoBackgroundEnabled(requireContext()))) {
             mIsEngineBlocked = true;
         }
         if (!mIsEngineBlocked) {
             releasePlayer();
-            MobilePlaybackService.stop(this);
+            MobilePlaybackService.stop(requireContext());
         }
     }
 
     @Override
-    protected void onResume() {
+    public void onResume() {
         super.onResume();
-        applyBarsForOrientation();
-
-        mHidden = false;
-        // Sin esto ViewManager no sabe que esta pantalla está arriba
-        getViewManager().addTop(this);
-        mPlaybackPresenter.onViewResumed();
-        mShorts.onResume();
+        if (mBound && !isHidden()) {
+            layerResumed();
+        }
     }
 
     @Override
-    protected void onPause() {
+    public void onPause() {
         super.onPause();
-
-        mPlaybackPresenter.onViewPaused();
-        mShorts.onPause();
+        layerPaused();
     }
 
     @Override
-    protected void onDestroy() {
+    public void onDestroy() {
         super.onDestroy();
+        mDestroyed = true;
         if (mVelocity != null) {
             mVelocity.recycle();
             mVelocity = null;
@@ -324,41 +382,143 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
             sInstance = null;
         }
 
+        // Lo que hacía onDestroy de la Activity; idempotente (finishReally ya pudo hacerlo)
         endMusicSession();
-
         releasePlayer();
-        MobilePlaybackService.stop(this);
-        mPlaybackPresenter.onViewDestroyed();
+        Context context = getContext();
+        if (context != null) {
+            MobilePlaybackService.stop(context);
+        }
+        if (mBound) {
+            mBound = false;
+            markVisible(false);
+            mPlaybackPresenter.onViewDestroyed();
+        }
+    }
+
+    // ---- Capa visible / escondida ----
+
+    /** Pasa a verse (true) o a esconderse (false): ventana, ViewManager y atrás. Idempotente. */
+    private void markVisible(boolean visible) {
+        if (mBackCallback != null) {
+            mBackCallback.setEnabled(visible);
+        }
+        ViewManager.instance(requireContext().getApplicationContext()).setOverlayShown(PlaybackView.class, visible);
+        Activity activity = getActivity();
+        if (activity == null) {
+            return;
+        }
+        if (visible) {
+            // Mientras se reproduce, la pantalla no se apaga
+            window().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        } else {
+            // La pantalla principal vuelve a su estado: barras visibles, recorte por defecto, orientación libre
+            window().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            if (!activity.isFinishing()) {
+                if (Build.VERSION.SDK_INT >= 28) {
+                    window().getAttributes().layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT;
+                    window().setAttributes(window().getAttributes());
+                }
+                MobileActivity.restoreSystemBars(activity);
+                activity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+                mReleaseOrientationLock = false;
+            }
+        }
+    }
+
+    /** Lo que hacía onResume de la Activity. */
+    private void layerResumed() {
+        if (mLayerResumed) {
+            return;
+        }
+        mLayerResumed = true;
+        applyBarsForOrientation();
+
+        mHidden = false;
+        mPlaybackPresenter.onViewResumed();
+        mShorts.onResume();
+    }
+
+    /** Lo que hacía onPause de la Activity. */
+    private void layerPaused() {
+        if (!mLayerResumed) {
+            return;
+        }
+        mLayerResumed = false;
+
+        mPlaybackPresenter.onViewPaused();
+        mShorts.onPause();
+    }
+
+    /** MainActivity la muestra o la esconde con show()/hide(). */
+    @Override
+    public void onHiddenChanged(boolean hidden) {
+        super.onHiddenChanged(hidden);
+        if (!mBound) {
+            return;
+        }
+        if (hidden) {
+            mHidden = true;
+            layerPaused();
+            markVisible(false);
+            // Equivale al onStop de antes (la música sigue en segundo plano)
+            if (mPlayer != null && mMusicSession) {
+                mIsEngineBlocked = true;
+            }
+        } else {
+            // Equivale a abrir desde el mini reproductor: el player sigue vivo, solo se muestra y sube
+            mHidden = false;
+            mIsEngineBlocked = false;
+            mPlaybackPresenter.setView(this);
+            resetContent();
+            markVisible(true);
+            applyLayoutForOrientation(isLandscape());
+            updateChatSheet();
+            updateAudioOnlyUi();
+            slideIn();
+            if (isResumed()) {
+                layerResumed();
+            }
+        }
     }
 
     /**
-     * MotherActivity fuerza aquí el tema de color de TV. En móvil no se usa.
+     * Notificación descartada en pausa con el reproductor escondido: la música se da por cerrada y desaparece
+     * también el mini reproductor. Si el reproductor está a la vista no se toca.
      */
-    @Override
-    protected void initTheme() {
-        // NOP
+    static void closeIfHidden() {
+        if (sInstance != null && sInstance.mHidden) {
+            sInstance.finishReally();
+        }
     }
 
-    @Override
+    /** Igual que TV: finish() cierra el reproductor. */
     public void finish() {
-        // Siempre tiene padre (MainActivity): volver a él
         finishReally();
     }
 
-    @Override
+    /**
+     * Cierra el reproductor: termina la música, libera el player y quita el fragmento. Si estaba visible, MainActivity
+     * trae de vuelta la pantalla de la que se vino (Búsqueda, Canal) como hacía el finish de la Activity.
+     */
     public void finishReally() {
-        endMusicSession(); // salir del reproductor termina la sesión de Música
-        if (mHidden) {
-            // Escondido (la música terminó o se cerró desde la notificación): no se trae ninguna pantalla al frente
-            getViewManager().removeTop(this);
-        } else {
-            // Igual que TV: corrige el orden de las vistas en ViewManager
-            getViewManager().startParentView(this);
+        if (mClosing) {
+            return;
         }
-        super.finishReally();
+        mClosing = true;
+        endMusicSession(); // salir del reproductor termina la sesión de Música
+        boolean wasVisible = !mHidden;
         releasePlayer();
-        MobilePlaybackService.stop(this); // sale la notificación
-        mPlaybackPresenter.onFinish();
+        Context context = getContext();
+        if (context != null) {
+            MobilePlaybackService.stop(context); // sale la notificación
+        }
+        if (mPlaybackPresenter != null) {
+            mPlaybackPresenter.onFinish();
+        }
+        if (getActivity() instanceof MainActivity) {
+            host().closePlayer(wasVisible);
+        }
     }
 
     /**
@@ -373,10 +533,10 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
 
         // El video usa también la zona del recorte de cámara solo en horizontal
         if (Build.VERSION.SDK_INT >= 28) {
-            getWindow().getAttributes().layoutInDisplayCutoutMode = landscape
+            window().getAttributes().layoutInDisplayCutoutMode = landscape
                     ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
                     : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT;
-            getWindow().setAttributes(getWindow().getAttributes());
+            window().setAttributes(window().getAttributes());
         }
 
         if (!landscape) {
@@ -384,15 +544,15 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
         }
 
         if (Build.VERSION.SDK_INT >= 30) {
-            WindowInsetsController controller = getWindow().getInsetsController();
+            WindowInsetsController controller = window().getInsetsController();
             // Sin esto el sistema reserva el espacio de las barras ocultas
-            getWindow().setDecorFitsSystemWindows(false);
+            window().setDecorFitsSystemWindows(false);
             if (controller != null) {
                 controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
                 controller.hide(WindowInsets.Type.systemBars());
             }
         } else {
-            getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+            window().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
                     | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
         }
     }
@@ -479,7 +639,7 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
     private Disposable mSongPager;
     private boolean mMusicSession;
     // Instancia viva (para cerrarla desde la notificación) y si está escondida con la música sonando (atrás en Música)
-    private static PlaybackActivity sInstance;
+    private static PlaybackFragment sInstance;
     private boolean mHidden;
     // Vista raíz que se arrastra y se anima al minimizar; mLeaving = animación de salida en curso (se ignora atrás y arrastre)
     private View mContent;
@@ -553,22 +713,22 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
                 .subscribe(
                         next -> {
                             got[0] = true;
-                            runOnUiThread(() -> onSongPage(gen, next, page));
+                            runOnUi(() -> onSongPage(gen, next, page));
                         },
                         error -> {
                             Log.e(TAG, "No se pudo cargar más de la lista: " + error.getMessage());
-                            runOnUiThread(() -> onSongPageLost(gen, group, page, retry));
+                            runOnUi(() -> onSongPageLost(gen, group, page, retry));
                         },
                         () -> {
                             if (!got[0]) {
-                                runOnUiThread(() -> onSongPageLost(gen, group, page, retry));
+                                runOnUi(() -> onSongPageLost(gen, group, page, retry));
                             }
                         }
                 );
     }
 
     private void onSongPageLost(int gen, MediaGroup group, int page, int retry) {
-        if (isFinishing() || isDestroyed() || gen != mSongGen || !mMusicSession) {
+        if (isGone() || gen != mSongGen || !mMusicSession) {
             return;
         }
         if (retry < 1) {
@@ -581,7 +741,7 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
 
     private void onSongPage(int gen, MediaGroup next, int page) {
         // La lista se reemplazó o se descartó mientras llegaba la página
-        if (isFinishing() || isDestroyed() || !mMusicSession || gen != mSongGen || mSongList == null) {
+        if (isGone() || !mMusicSession || gen != mSongGen || mSongList == null) {
             return;
         }
         final List<Video> list = mSongList;
@@ -636,16 +796,6 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
     }
 
     /**
-     * Notificación descartada en pausa con el reproductor escondido: la música se da por cerrada y desaparece
-     * también el mini reproductor. Si el reproductor está a la vista no se toca.
-     */
-    static void closeIfHidden() {
-        if (sInstance != null && sInstance.mHidden) {
-            sInstance.finishReally();
-        }
-    }
-
-    /**
      * X o deslizar el mini reproductor: para la música de verdad. Termina el reproductor (sesión, player, notificación
      * y mini barra); sin instancia viva solo asegura que no quede barra ni servicio.
      */
@@ -660,7 +810,7 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
 
     /** El mini reproductor solo existe en sesión de Música y mientras haya player y sesión. */
     private void publishMiniPlayer() {
-        boolean on = mMusicSession && mPlayer != null && mSession != null && !isFinishing();
+        boolean on = mMusicSession && mPlayer != null && mSession != null && !mClosing;
         MiniPlayerView.publish(on ? mSession.getSession().getSessionToken() : null);
     }
 
@@ -748,7 +898,7 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
         if (!mMusicSession || mSongList == null || mVideo == null || mVideo.finishOnEnded) {
             return false;
         }
-        int mode = PlayerData.instance(this).getPlaybackMode();
+        int mode = PlayerData.instance(requireContext()).getPlaybackMode();
         if ((mode != PlayerConstants.PLAYBACK_MODE_LIST && mode != PlayerConstants.PLAYBACK_MODE_ALL) || Playlist.instance().getNext() != null) {
             return false;
         }
@@ -824,7 +974,7 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
 
         if (songScreen) {
             if (mSong == null) {
-                mSong = new SongController(this, mSongHost);
+                mSong = new SongController(requireActivity(), (ViewGroup) mRoot, mSongHost);
             }
             mSong.show(mPlayer, audio);
         } else if (mSong != null) {
@@ -948,7 +1098,7 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
     private final SongController.Host mSongHost = new SongController.Host() {
         @Override
         public void onBack() {
-            onBackPressed();
+            handleBack();
         }
 
         @Override
@@ -958,7 +1108,7 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
 
         @Override
         public void moveVideoTo(ViewGroup slot) {
-            PlaybackActivity.this.moveVideoTo(slot);
+            PlaybackFragment.this.moveVideoTo(slot);
         }
 
         @Override
@@ -988,7 +1138,7 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
 
         @Override
         public SongController.Sheet getNextSongs() {
-            return PlaybackActivity.this.getNextSongs();
+            return PlaybackFragment.this.getNextSongs();
         }
 
         @Override
@@ -1024,7 +1174,7 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
     private void toggleSubtitles() {
         List<FormatItem> formats = getSubtitleFormats();
         if (mPlayer == null || formats == null || formats.size() <= 1) {
-            Toast.makeText(this, R.string.player_no_subtitles, Toast.LENGTH_SHORT).show();
+            Toast.makeText(requireContext(), R.string.player_no_subtitles, Toast.LENGTH_SHORT).show();
             return;
         }
 
@@ -1048,7 +1198,7 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
         }
 
         setFormat(target);
-        PlayerData.instance(this).setFormat(target);
+        PlayerData.instance(requireContext()).setFormat(target);
         updateCcButton(!target.isDefault());
     }
 
@@ -1074,7 +1224,7 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
             return deviceAuto;
         }
 
-        for (FormatItem last : PlayerData.instance(this).getLastSubtitleFormats()) {
+        for (FormatItem last : PlayerData.instance(requireContext()).getLastSubtitleFormats()) {
             if (!last.isDefault() && formats.contains(last)) {
                 return formats.get(formats.indexOf(last));
             }
@@ -1143,17 +1293,17 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
         if (isLandscape()) {
             exitFullscreen();
         } else {
-            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+            requireActivity().setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         }
     }
 
     private void exitFullscreen() {
         mReleaseOrientationLock = true;
-        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+        requireActivity().setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
     }
 
-    @Override
-    public void onBackPressed() {
+    /** Atrás (botón del sistema, la X de la barra superior o la pantalla Canción). */
+    void handleBack() {
         // Con la hoja de Siguientes abierta, atrás solo la cierra
         if (mSong != null && mSong.handleBack()) {
             return;
@@ -1169,7 +1319,7 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
     }
 
     /**
-     * Atrás o arrastre hacia abajo. Música: el reproductor baja y se encoge hacia la mini barra y la música sigue.
+     * Atrás o arrastre hacia abajo. Música: el reproductor baja y se esconde (sigue sonando y queda el mini reproductor).
      * Resto: baja y se cierra como siempre.
      */
     private void minimize() {
@@ -1179,45 +1329,20 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
         if (mMusicSession && mPlayer != null) {
             animateOut(this::hideToMiniBar);
         } else {
-            animateOut(() -> {
-                super.onBackPressed();
-                overridePendingTransition(0, 0); // ya bajó con nuestra animación
-            });
+            animateOut(this::finishReally);
         }
     }
 
     /**
-     * Esconde el reproductor sin cerrarlo: se saca de la pila de ViewManager (para que el atrás de la pantalla de
-     * debajo no lo vuelva a abrir) y se trae al frente la pantalla de la que se vino. Mismo task, así que no hay
-     * transición lateral; el player queda detenido debajo (onStop lo mantiene vivo porque suena).
+     * Esconde la capa sin cerrarla: el player sigue vivo y suena. MainActivity oculta el fragmento y, si el reproductor
+     * se abrió desde Búsqueda o un Canal, trae esa pantalla de nuevo al frente.
      */
     private void hideToMiniBar() {
         mHidden = true;
-        Class<? extends Activity> below = activityBelow();
-        getViewManager().removeTop(this);
-        startActivity(new Intent(this, below).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
-        overridePendingTransition(0, 0);
         // Pase lo que pase con la animación o el cambio de pantalla, de aquí en adelante este reproductor no se dibuja;
-        // onStart (resetContent) lo vuelve a mostrar cuando se abra desde el mini reproductor
+        // al mostrarse de nuevo (onLayerShown) se restablece
         mContent.setVisibility(View.INVISIBLE);
-    }
-
-    /**
-     * Pantalla que está justo debajo del reproductor en la pila de ViewManager (a la que se vuelve al minimizar).
-     * Sin dato fiable, MainActivity.
-     */
-    private Class<? extends Activity> activityBelow() {
-        ViewManager vm = getViewManager();
-        Class<?> topView = vm.getTopView();
-        Class<? extends Activity> top = topView != null ? vm.getActivity(topView) : null;
-        if (top == PlaybackActivity.class) {
-            // Este reproductor aún está arriba de la pila: se saca un momento para ver quién queda debajo
-            vm.removeTop(this);
-            topView = vm.getTopView();
-            top = topView != null ? vm.getActivity(topView) : null;
-            vm.addTop(this);
-        }
-        return top == null || top == PlaybackActivity.class ? MainActivity.class : top;
+        host().hidePlayer();
     }
 
     private void resetContent() {
@@ -1229,14 +1354,16 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
     }
 
     /**
-     * Recorta el dibujo en el borde superior de la barra inferior de la pantalla de atrás (medido, no estimado): lo que baja
-     * se va por debajo de la barra y la barra, que se ve por la ventana translúcida, queda siempre por encima. El recorte va
-     * en el contenedor padre porque el de la vista hija se trasladaría con ella. Solo se recorta si la pantalla de debajo
-     * es MainActivity: la barra es suya y, con otra pantalla encima (lista, Búsqueda), mediría una posición fantasma.
+     * Recorta el dibujo en el borde superior de la barra inferior de la pantalla principal (medido, no estimado): lo que baja
+     * se va por debajo de la barra y la barra, que está debajo de la capa en el árbol, queda siempre por encima. El recorte va
+     * en el contenedor padre porque el de la vista hija se trasladaría con ella.
      */
     private void applyClip() {
-        int limit = activityBelow() == MainActivity.class ? BrowseFragment.bottomBarTopOnScreen() : -1;
+        int limit = BrowseFragment.bottomBarTopOnScreen();
         ViewGroup parent = (ViewGroup) mContent.getParent();
+        if (parent == null) {
+            return;
+        }
         if (limit < 0) {
             parent.setClipBounds(null);
             return;
@@ -1247,7 +1374,10 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
     }
 
     private void clearClip() {
-        ((ViewGroup) mContent.getParent()).setClipBounds(null);
+        ViewGroup parent = (ViewGroup) mContent.getParent();
+        if (parent != null) {
+            parent.setClipBounds(null);
+        }
     }
 
     /** Entrada: antes del primer cuadro la vista se pone abajo del todo y sube desde detrás de la barra inferior. */
@@ -1258,12 +1388,12 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
             public boolean onPreDraw() {
                 mContent.getViewTreeObserver().removeOnPreDrawListener(this);
                 int h = mContent.getHeight();
-                if (h > 0) {
+                if (h > 0 && getContext() != null) {
                     applyClip();
                     mContent.setTranslationY(h);
                     mContent.animate().translationY(0f).setDuration(260)
-                            .setInterpolator(AnimationUtils.loadInterpolator(PlaybackActivity.this, android.R.interpolator.decelerate_cubic))
-                            .withEndAction(PlaybackActivity.this::clearClip);
+                            .setInterpolator(AnimationUtils.loadInterpolator(requireContext(), android.R.interpolator.decelerate_cubic))
+                            .withEndAction(PlaybackFragment.this::clearClip);
                 }
                 return true;
             }
@@ -1278,7 +1408,7 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
         mLeaving = true;
         applyClip();
         mContent.animate().translationY(mContent.getHeight()).setDuration(150)
-                .setInterpolator(AnimationUtils.loadInterpolator(this, android.R.interpolator.accelerate_cubic))
+                .setInterpolator(AnimationUtils.loadInterpolator(requireContext(), android.R.interpolator.accelerate_cubic))
                 .withEndAction(end);
     }
 
@@ -1308,19 +1438,11 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
         return true;
     }
 
-    @Override
-    public boolean dispatchTouchEvent(MotionEvent ev) {
-        if (handleMinimizeDrag(ev)) {
-            return true;
-        }
-        return super.dispatchTouchEvent(ev);
-    }
-
     /**
-     * Detecta el arrastre hacia abajo sin quitarles los toques a los hijos hasta que es claramente vertical y hacia abajo;
+     * Lo llama MainActivity antes de repartir cada toque. Detecta el arrastre hacia abajo sin quitarles los toques a los hijos hasta que es claramente vertical y hacia abajo;
      * entonces cancela el toque de los hijos y la vista raíz sigue al dedo. Devuelve true si consume el evento.
      */
-    private boolean handleMinimizeDrag(MotionEvent ev) {
+    boolean handleMinimizeDrag(MotionEvent ev) {
         switch (ev.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 mDragging = false;
@@ -1353,7 +1475,7 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
                     applyClip();
                     MotionEvent cancel = MotionEvent.obtain(ev);
                     cancel.setAction(MotionEvent.ACTION_CANCEL);
-                    super.dispatchTouchEvent(cancel);
+                    host().dispatchToViews(cancel);
                     cancel.recycle();
                     return true;
                 }
@@ -1403,6 +1525,9 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
+        if (!isAdded() || isHidden()) {
+            return; // escondido: al mostrarse (onLayerShown) se aplica la orientación actual
+        }
 
         // Girar no recrea la Activity (configChanges): hay que mostrar u ocultar las barras a mano
         boolean landscape = newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE;
@@ -1412,18 +1537,18 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
 
         if (landscape) {
             applyBarsForOrientation();
-            ViewCompat.requestApplyInsets(findViewById(android.R.id.content));
+            host().refreshInsets();
         } else {
             applyBarsForOrientation(); // solo restablece el modo de recorte
-            restoreSystemBars(this);
+            MobileActivity.restoreSystemBars(requireActivity());
             // El padding de horizontal no siempre se recibe de vuelta por insets: se quita a mano
             mPlayerView.findViewById(R.id.playback_controls_root).setPadding(0, 0, 0, 0);
-            ViewCompat.requestApplyInsets(findViewById(android.R.id.content));
+            host().refreshInsets();
 
             if (mReleaseOrientationLock) {
                 // Ya en vertical: de nuevo que siga al sensor
                 mReleaseOrientationLock = false;
-                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+                requireActivity().setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
             }
         }
     }
@@ -1438,10 +1563,13 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
         mTrackSelector = trackSelector;
         mExoPlayerController.setTrackSelector(trackSelector);
 
-        DefaultRenderersFactory renderersFactory = new CustomOverridesRenderersFactory(this);
-        mPlayer = mPlayerInitializer.createPlayer(this, renderersFactory, trackSelector);
+        DefaultRenderersFactory renderersFactory = new CustomOverridesRenderersFactory(requireContext());
+        mPlayer = mPlayerInitializer.createPlayer(requireContext(), renderersFactory, trackSelector);
         mExoPlayerController.setPlayer(mPlayer);
         mPlayerView.setPlayer(mPlayer);
+        if (mPlayer.getTextComponent() != null) {
+            mPlayer.getTextComponent().addTextOutput(mSubtitleManager);
+        }
         createSession();
         if (mMusicSession && mMusicAudioOnly) {
             setAudioOnly(true); // player nuevo (restartEngine): recupera el modo Canción de la sesión
@@ -1457,7 +1585,7 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
      * (la pantalla está visible: Android 14 no deja arrancarlo desde segundo plano) y se reflejan sus cambios por eventos.
      */
     private void createSession() {
-        mSession = PlaybackSession.create(this, mPlayer, this, mPlaybackPresenter);
+        mSession = PlaybackSession.create(requireContext(), mPlayer, this, mPlaybackPresenter);
         if (mSession == null) {
             return;
         }
@@ -1468,7 +1596,7 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
             public void onPlayerStateChanged(boolean playWhenReady, int playbackState) {
                 if (playWhenReady && (playbackState == Player.STATE_READY || playbackState == Player.STATE_BUFFERING)
                         && !MobilePlaybackService.isRunning()) {
-                    MobilePlaybackService.start(PlaybackActivity.this);
+                    MobilePlaybackService.start(requireContext());
                 }
             }
         });

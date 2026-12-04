@@ -26,15 +26,17 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
 import com.bumptech.glide.Glide;
+import com.liskovsoft.smartyoutubetv2.common.app.views.PlaybackView;
+import com.liskovsoft.smartyoutubetv2.common.app.views.ViewManager;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
  * Mini reproductor de la sesión de Música: va justo encima de la barra inferior de cada pantalla. Se refleja de la
- * MediaSession de PlaybackActivity (por MediaControllerCompat, sin tocar el player) y solo trabaja mientras su
+ * MediaSession de PlaybackFragment (por MediaControllerCompat, sin tocar el player) y solo trabaja mientras su
  * ventana es visible: al parar la pantalla se desconecta y se detiene el reloj del progreso.<br/>
- * PlaybackActivity publica el token con {@link #publish}: null = no hay música (la barra se oculta).
+ * PlaybackFragment publica el token con {@link #publish}: null = no hay música (la barra se oculta).
  */
 public class MiniPlayerView extends FrameLayout {
     private static final long TICK_MS = 1000;
@@ -106,7 +108,7 @@ public class MiniPlayerView extends FrameLayout {
         mOpenSlop = ViewConfiguration.get(context).getScaledTouchSlop();
         // Tocar la barra: vuelve la instancia viva del reproductor, sin pasar por setVideo (no recarga nada)
         setOnClickListener(v -> openPlayer());
-        mClose.setOnClickListener(v -> PlaybackActivity.closeMusic(getContext()));
+        mClose.setOnClickListener(v -> PlaybackFragment.closeMusic(getContext()));
         mToggle.setOnClickListener(v -> {
             if (mController == null) {
                 return;
@@ -120,12 +122,12 @@ public class MiniPlayerView extends FrameLayout {
     }
 
     /**
-     * Trae el reproductor al frente (mismo task: REORDER_TO_FRONT) y sube desde abajo. Sin NEW_TASK: el task es el de
-     * la pantalla que contiene la barra.
+     * Trae el reproductor al frente (muestra la capa de MainActivity) y sube desde abajo.
      */
     private void openPlayer() {
         Context context = getContext();
-        context.startActivity(new Intent(context, PlaybackActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+        // El reproductor es una capa de MainActivity: ViewManager la abre con el extra (y recuerda de dónde se vino)
+        ViewManager.instance(context).startView(PlaybackView.class);
         Activity activity = findActivity(context);
         if (activity != null) {
             activity.overridePendingTransition(R.anim.hold, R.anim.hold); // la subida la hace el reproductor sobre su vista
@@ -213,7 +215,7 @@ public class MiniPlayerView extends FrameLayout {
         if (up && (far || fast)) {
             float target = tx < 0 ? -getWidth() : getWidth();
             animate().translationX(target).setDuration(150).withEndAction(() -> {
-                PlaybackActivity.closeMusic(getContext());
+                PlaybackFragment.closeMusic(getContext());
                 setTranslationX(0f); // la barra queda oculta; lista para la próxima música
             }).start();
         } else {

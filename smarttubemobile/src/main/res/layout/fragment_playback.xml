@@ -1,10 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Vertical: video 16:9 arriba y una sola lista debajo (info + sugerencias). Horizontal: solo el video -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- Raíz: capa opaca de pantalla completa dentro de MainActivity. clickable: sin eso los toques sin dueño caerían a la pantalla de debajo.
+     SongController y ShortsController agregan sus capas a esta raíz -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/playback_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#0F0F0F"
+    android:clickable="true">
+
+<LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
     android:orientation="vertical">
 
     <com.liskovsoft.smartyoutubetv2.mobile.RatioFrameLayout
@@ -40,3 +48,4 @@
         <include layout="@layout/view_live_chat" />
     </FrameLayout>
 </LinearLayout>
+</FrameLayout>

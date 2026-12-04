@@ -1242,15 +1242,15 @@ public class BrowseFragment extends Fragment implements BrowseView {
         final boolean isList = video.hasPlaylist() && (!video.hasVideo() || video.isMix());
         // Lo decide la sección, no el contenido: todo lo de Música suena como música (también «Tus listas» y videos
         // colados); las listas de otras secciones van al reproductor de video
-        PlaybackActivity.sOpenedFromMusic = mSelectedSectionId == MediaGroup.TYPE_MUSIC;
-        PlaybackActivity.sOriginFresh = true;
-        if (isList && PlaybackActivity.sOpenedFromMusic && video.hasVideo()) {
+        PlaybackFragment.sOpenedFromMusic = mSelectedSectionId == MediaGroup.TYPE_MUSIC;
+        PlaybackFragment.sOriginFresh = true;
+        if (isList && PlaybackFragment.sOpenedFromMusic && video.hasVideo()) {
             // Mix de Música: pantalla de lista (ChannelUploadsActivity) en modo música, no el primer tema suelto
             ChannelUploadsPresenter.instance(requireContext()).openChannel(video);
             return;
         }
-        if (PlaybackActivity.sOpenedFromMusic && !isList) {
-            PlaybackActivity.applyMusicMix(video);
+        if (PlaybackFragment.sOpenedFromMusic && !isList) {
+            PlaybackFragment.applyMusicMix(video);
         }
         if (mBrowsePresenter != null) {
             mBrowsePresenter.onVideoItemClicked(video);

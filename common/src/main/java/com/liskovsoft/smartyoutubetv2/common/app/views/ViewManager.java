@@ -31,7 +31,9 @@ import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
 import com.liskovsoft.youtubeapi.service.YouTubeServiceManager;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.Stack;
 
 public class ViewManager {
@@ -53,6 +55,12 @@ public class ViewManager {
     private WeakHashSet<Runnable> mOnFinish;
     // Banderas extra por pantalla (opcional). El móvil las usa para que sus pantallas compartan un solo task sin duplicarse
     private final Map<Class<? extends Activity>, Integer> mLaunchFlags = new HashMap<>();
+    /** Extra del Intent a la Activity anfitriona: nombre de la vista capa que debe mostrarse (ver registerOverlay). */
+    public static final String EXTRA_SHOW_OVERLAY = "com.liskovsoft.smartyoutubetv2.SHOW_OVERLAY";
+    // Vistas «capa»: viven como Fragment dentro de una Activity anfitriona en vez de ser una Activity propia (móvil: el reproductor).
+    // Van aparte de mViewMapping para que getView(activity) siga devolviendo la vista normal de la anfitriona
+    private final Map<Class<?>, Class<? extends Activity>> mOverlayHosts = new HashMap<>();
+    private final Set<Class<?>> mOverlayShown = new HashSet<>();
 
     private ViewManager(Context context) {
         mContext = context;
@@ -82,6 +90,33 @@ public class ViewManager {
     }
 
     /**
+     * Registra una vista que no es una Activity sino una capa (Fragment) dentro de {@code hostActivity}.
+     * startView() abre la anfitriona con {@link #EXTRA_SHOW_OVERLAY} y ella muestra la capa; la anfitriona avisa con
+     * {@link #setOverlayShown}. TV no la usa.
+     */
+    public void registerOverlay(Class<?> viewClass, Class<? extends Activity> hostActivity) {
+        mOverlayHosts.put(viewClass, hostActivity);
+    }
+
+    /** La anfitriona avisa si la capa está visible (true al mostrarse, false al ocultarse o cerrarse). */
+    public void setOverlayShown(Class<?> viewClass, boolean shown) {
+        if (shown) {
+            mOverlayShown.add(viewClass);
+        } else {
+            mOverlayShown.remove(viewClass);
+        }
+    }
+
+    public boolean isOverlayShown(Class<?> viewClass) {
+        return mOverlayShown.contains(viewClass);
+    }
+
+    /** Activity que ocupa el tope de la pila (null si está vacía). */
+    public Class<? extends Activity> getTopActivityClass() {
+        return getTopActivity();
+    }
+
+    /**
      * Banderas de Intent que se suman al abrir esa pantalla (startView y startParentView). TV no las usa: sus pantallas
      * son singleInstance y ya se reutilizan solas.
      */
@@ -100,7 +135,9 @@ public class ViewManager {
     }
 
     public Class<? extends Activity> getActivity(Class<?> viewClass) {
-        return mViewMapping.get(viewClass);
+        Class<? extends Activity> activity = mViewMapping.get(viewClass);
+
+        return activity != null ? activity : mOverlayHosts.get(viewClass);
     }
     
     public Class<?> getView(Class<? extends Activity> activityClass) {
@@ -136,6 +173,13 @@ public class ViewManager {
         //    return;
         //}
 
+        Class<? extends Activity> overlayHost = mOverlayHosts.get(viewClass);
+
+        if (overlayHost != null) {
+            startOverlay(viewClass, overlayHost);
+            return;
+        }
+
         Class<?> activityClass = mViewMapping.get(viewClass);
 
         if (activityClass != null) {
@@ -143,6 +187,23 @@ public class ViewManager {
         } else {
             Log.e(TAG, "Activity not registered for view " + viewClass.getSimpleName());
         }
+    }
+
+    /**
+     * Abre la anfitriona (o la trae al frente) con el extra que le pide mostrar la capa. SINGLE_TOP asegura onNewIntent
+     * cuando ya está arriba; sin él una anfitriona viva no se enteraría.
+     */
+    private void startOverlay(Class<?> viewClass, Class<? extends Activity> hostActivity) {
+        Log.d(TAG, "Launching overlay " + viewClass.getSimpleName() + " in " + hostActivity.getSimpleName());
+
+        mPendingActivityMs = System.currentTimeMillis();
+        mPendingActivityClass = hostActivity;
+
+        Intent intent = new Intent(mContext, hostActivity);
+        intent.putExtra(EXTRA_SHOW_OVERLAY, viewClass.getName());
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | getLaunchFlags(hostActivity));
+
+        safeStartActivity(mContext, intent);
     }
 
     public void startParentView(Activity activity) {
@@ -376,6 +437,13 @@ public class ViewManager {
             return null;
         }
 
+        // Capa visible sobre la anfitriona que está arriba: manda la capa, no la vista normal de la Activity
+        for (Map.Entry<Class<?>, Class<? extends Activity>> entry: mOverlayHosts.entrySet()) {
+            if (entry.getValue() == topActivity && mOverlayShown.contains(entry.getKey())) {
+                return entry.getKey();
+            }
+        }
+
         for (Map.Entry<Class<?>, Class<? extends Activity>> entry: mViewMapping.entrySet()) {
             if (entry.getValue() == topActivity) {
                 return entry.getKey();
@@ -442,7 +510,7 @@ public class ViewManager {
     }
 
     public boolean isViewPending(Class<?> viewClass) {
-        return isNewViewPending() && mViewMapping.get(viewClass) == mPendingActivityClass;
+        return isNewViewPending() && getActivity(viewClass) == mPendingActivityClass;
     }
 
     public void refreshCurrentView() {

@@ -46,14 +46,14 @@ public class ChannelUploadsActivity extends MobileActivity implements ChannelUpl
 
         // ¿Se llegó aquí desde la sección Música? Se consume la marca para que no quede colgada
         long now = SystemClock.uptimeMillis();
-        if (PlaybackActivity.sOriginFresh) {
-            mFromMusic = PlaybackActivity.sOpenedFromMusic;
+        if (PlaybackFragment.sOriginFresh) {
+            mFromMusic = PlaybackFragment.sOpenedFromMusic;
             sLastFromMusic = mFromMusic;
             sLastConsumedAt = now;
         } else {
             mFromMusic = sLastConsumedAt != 0 && now - sLastConsumedAt < REUSE_WINDOW_MS && sLastFromMusic;
         }
-        PlaybackActivity.sOriginFresh = false;
+        PlaybackFragment.sOriginFresh = false;
 
         setContentView(R.layout.activity_channel_uploads);
 
@@ -80,8 +80,8 @@ public class ChannelUploadsActivity extends MobileActivity implements ChannelUpl
                     shareSongList(video);
                 }
                 // Reproductor decide el modo (música/normal) en su próximo setVideo
-                PlaybackActivity.sOpenedFromMusic = mFromMusic;
-                PlaybackActivity.sOriginFresh = true;
+                PlaybackFragment.sOpenedFromMusic = mFromMusic;
+                PlaybackFragment.sOriginFresh = true;
                 mPresenter.onVideoItemClicked(video);
             }
 
@@ -128,7 +128,7 @@ public class ChannelUploadsActivity extends MobileActivity implements ChannelUpl
      */
     private void shareSongList(Video clicked) {
         String listId = !TextUtils.isEmpty(mListPlaylistId) ? mListPlaylistId : clicked.playlistId;
-        if (TextUtils.isEmpty(listId) || PlaybackActivity.isRadioListId(listId)) {
+        if (TextUtils.isEmpty(listId) || PlaybackFragment.isRadioListId(listId)) {
             return;
         }
 
@@ -146,11 +146,11 @@ public class ChannelUploadsActivity extends MobileActivity implements ChannelUpl
             }
             copy.add(v);
         }
-        PlaybackActivity.sPendingSongList = copy;
-        PlaybackActivity.sPendingSongListId = listId;
+        PlaybackFragment.sPendingSongList = copy;
+        PlaybackFragment.sPendingSongListId = listId;
         // Si la lista aún no terminó de paginar, el reproductor carga el resto en segundo plano
         MediaGroup last = mLastMediaGroup;
-        PlaybackActivity.sPendingSongGroup = last != null && last.getNextPageKey() != null ? last : null;
+        PlaybackFragment.sPendingSongGroup = last != null && last.getNextPageKey() != null ? last : null;
     }
 
     @Override

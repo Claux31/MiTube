@@ -104,6 +104,8 @@ final class SongController {
     private static final int INACTIVE = 0x80FFFFFF;
 
     private final Activity mActivity;
+    // Raíz del reproductor (la capa va encima de su contenido)
+    private final ViewGroup mParent;
     private final Host mHost;
 
     private View mRoot;
@@ -131,8 +133,9 @@ final class SongController {
     // Invalida el resultado de Palette de una carátula anterior
     private int mCoverToken;
 
-    SongController(Activity activity, Host host) {
+    SongController(Activity activity, ViewGroup parent, Host host) {
         mActivity = activity;
+        mParent = parent;
         mHost = host;
     }
 
@@ -412,9 +415,8 @@ final class SongController {
             return;
         }
 
-        ViewGroup content = mActivity.findViewById(android.R.id.content);
-        mRoot = LayoutInflater.from(mActivity).inflate(R.layout.view_song, content, false);
-        content.addView(mRoot);
+        mRoot = LayoutInflater.from(mActivity).inflate(R.layout.view_song, mParent, false);
+        mParent.addView(mRoot);
 
         mCover = mRoot.findViewById(R.id.song_cover);
         mVideoSlot = mRoot.findViewById(R.id.song_video_slot);

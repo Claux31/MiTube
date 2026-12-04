@@ -15,6 +15,8 @@ import android.graphics.drawable.Drawable;
 import android.media.AudioManager;
 import android.net.wifi.WifiManager;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.IBinder;
 import android.os.PowerManager;
 import android.support.v4.media.MediaMetadataCompat;
@@ -33,14 +35,16 @@ import com.bumptech.glide.request.target.CustomTarget;
 import com.bumptech.glide.request.transition.Transition;
 import com.liskovsoft.sharedutils.mylogger.Log;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.manager.PlayerConstants;
+import com.liskovsoft.smartyoutubetv2.common.app.views.PlaybackView;
+import com.liskovsoft.smartyoutubetv2.common.app.views.ViewManager;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerData;
 
 /**
  * Servicio en primer plano del audio en segundo plano: muestra la notificación de medios (también en la pantalla de
  * bloqueo) con anterior / play-pausa / siguiente y mantiene vivo el proceso con la pantalla apagada.<br/>
- * El player y la MediaSession son de PlaybackActivity; aquí solo se reflejan. Todo es por eventos de la sesión
+ * El player y la MediaSession son de PlaybackFragment; aquí solo se reflejan. Todo es por eventos de la sesión
  * (estado y metadatos), sin sondeos.<br/>
- * Android 14: el servicio se arranca desde PlaybackActivity mientras la pantalla está visible y reproduce.
+ * Android 14: el servicio se arranca desde PlaybackFragment mientras la pantalla está visible y reproduce.
  */
 public class MobilePlaybackService extends Service {
     private static final String TAG = MobilePlaybackService.class.getSimpleName();
@@ -52,12 +56,18 @@ public class MobilePlaybackService extends Service {
     private static final String ACTION_DISMISS = "org.smarttube.mobile.DISMISS";
     private static final int ART_SIZE_PX = 256;
 
-    /** Sesión viva de PlaybackActivity (mismo proceso). null cuando no hay player. */
+    /** Sesión viva de PlaybackFragment (mismo proceso). null cuando no hay player. */
     private static MediaSessionCompat sSession;
     private static MobilePlaybackService sInstance;
 
     private MediaControllerCompat mController;
     private boolean mForeground;
+    // Al terminar un tema el estado pasa un instante por STOPPED/NONE antes de cargar el siguiente. Si en ese hueco se suelta
+    // el primer plano, el siguiente tema (cargado con la pantalla bloqueada) ya no puede recuperarlo: Android 12+ no deja
+    // arrancar un servicio en primer plano desde segundo plano, y el proceso queda sin protección y se congela
+    private static final long END_GAP_MS = 15_000;
+    private final Handler mHandler = new Handler(Looper.getMainLooper());
+    private final Runnable mDropForeground = this::refreshNow;
     private Bitmap mArt;
     private String mArtUrl;
     private CustomTarget<Bitmap> mArtTarget;
@@ -88,7 +98,7 @@ public class MobilePlaybackService extends Service {
         }
     };
 
-    // ---- API para PlaybackActivity ----
+    // ---- API para PlaybackFragment ----
 
     /** El audio de videos normales solo sigue en segundo plano si «En marcha» está activado (ajuste de common). */
     static boolean isVideoBackgroundEnabled(Context context) {
@@ -157,7 +167,7 @@ public class MobilePlaybackService extends Service {
                     // Notificación descartada en pausa: ya no hace falta el servicio
                     if (!isPlaying()) {
                         stopSelf();
-                        PlaybackActivity.closeIfHidden(); // con el reproductor escondido, cerrar la música también quita el mini reproductor
+                        PlaybackFragment.closeIfHidden(); // con el reproductor escondido, cerrar la música también quita el mini reproductor
                     }
                     return START_NOT_STICKY;
                 default:
@@ -193,6 +203,7 @@ public class MobilePlaybackService extends Service {
     @Override
     public void onDestroy() {
         sInstance = null;
+        mHandler.removeCallbacks(mDropForeground);
         unbindController();
         releaseLocks();
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
@@ -243,6 +254,27 @@ public class MobilePlaybackService extends Service {
         if (mController == null) {
             return;
         }
+        if (isEndGap() && mForeground) {
+            mHandler.removeCallbacks(mDropForeground);
+            mHandler.postDelayed(mDropForeground, END_GAP_MS);
+            notifyQuietly(buildNotification());
+            return;
+        }
+        refreshNow();
+    }
+
+    /** STOPPED/NONE con la sesión viva: fin de tema, probablemente el siguiente ya viene. */
+    private boolean isEndGap() {
+        PlaybackStateCompat state = mController != null ? mController.getPlaybackState() : null;
+        int s = state != null ? state.getState() : PlaybackStateCompat.STATE_NONE;
+        return s == PlaybackStateCompat.STATE_STOPPED || s == PlaybackStateCompat.STATE_NONE;
+    }
+
+    private void refreshNow() {
+        if (mController == null) {
+            return;
+        }
+        mHandler.removeCallbacks(mDropForeground);
         boolean playing = isPlaying();
         Notification notification = buildNotification();
         if (playing) {
@@ -292,7 +324,10 @@ public class MobilePlaybackService extends Service {
         MediaMetadataCompat md = mController != null ? mController.getMetadata() : null;
         boolean playing = isPlaying();
 
-        Intent open = new Intent(this, PlaybackActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+        // El reproductor es una capa de MainActivity: se abre con el extra que ViewManager también usa
+        Intent open = new Intent(this, MainActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra(ViewManager.EXTRA_SHOW_OVERLAY, PlaybackView.class.getName());
         PendingIntent contentIntent = PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(this, CHANNEL_ID)

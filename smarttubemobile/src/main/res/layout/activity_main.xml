@@ -1,7 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<fragment
-    xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/main_frame"
-    android:name="com.liskovsoft.smartyoutubetv2.mobile.BrowseFragment"
+<!-- Pantalla principal + capa del reproductor encima (PlaybackFragment, ver MainActivity#showPlayer).
+     player_frame empieza GONE y vacío: el fragmento lo hace visible al agregarse -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="match_parent" />
+    android:layout_height="match_parent">
+
+    <fragment
+        android:id="@+id/main_frame"
+        android:name="com.liskovsoft.smartyoutubetv2.mobile.BrowseFragment"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <FrameLayout
+        android:id="@+id/player_frame"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+</FrameLayout>

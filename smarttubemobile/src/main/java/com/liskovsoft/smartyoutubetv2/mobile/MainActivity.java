@@ -1,17 +1,40 @@
 package com.liskovsoft.smartyoutubetv2.mobile;
 
+import android.app.Activity;
+import android.content.Intent;
+import android.content.res.Configuration;
 import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
+import android.view.MotionEvent;
+import android.view.View;
 
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.fragment.app.Fragment;
+import androidx.fragment.app.FragmentManager;
+import androidx.fragment.app.FragmentTransaction;
+
+import com.liskovsoft.smartyoutubetv2.common.app.views.PlaybackView;
+import com.liskovsoft.smartyoutubetv2.common.app.views.ViewManager;
 import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
 
 /**
  * Contenedor móvil de la pantalla principal. Equivale a BrowseActivity (TV).<br/>
- * El BrowseView lo implementa el BrowseFragment que contiene (igual que en TV).
+ * El BrowseView lo implementa el BrowseFragment que contiene (igual que en TV).<br/>
+ * También es la anfitriona del reproductor: PlaybackFragment es una capa a pantalla completa en {@code player_frame},
+ * encima de la principal (ver ViewManager#registerOverlay). Se agrega una vez y se esconde/muestra; se quita al cerrar.
  */
 public class MainActivity extends MobileActivity {
+    private static final String TAG_PLAYER = "player";
+
     // Debe ser un campo: ViewManager guarda los Runnable en un WeakHashSet
     private final Runnable mOnFinish = () -> Utils.forceFinishTheApp(this);
+
+    // Llegó un Intent pidiendo el reproductor: se muestra en onResumeFragments (ahí ya se pueden hacer transacciones)
+    private boolean mShowPlayerPending;
+    // Pantalla que estaba arriba cuando se pidió el reproductor (Búsqueda, Canal); al bajar se trae de vuelta. null = la principal
+    private Class<? extends Activity> mPlayerOrigin;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -23,6 +46,49 @@ public class MainActivity extends MobileActivity {
         getWindow().setNavigationBarColor(0xFF0F0F0F);
 
         setContentView(R.layout.activity_main);
+
+        // El sistema restaura el fragmento del reproductor al recrearse la Activity, pero su player ya no existe: se descarta
+        if (savedInstanceState != null) {
+            Fragment stale = getSupportFragmentManager().findFragmentByTag(TAG_PLAYER);
+            if (stale != null) {
+                commitSafely(getSupportFragmentManager().beginTransaction().remove(stale));
+            }
+        }
+
+        // Reemplaza el listener de MobileActivity: con la capa en horizontal el video va sin relleno (usa la zona del recorte)
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(android.R.id.content), (v, insets) -> {
+            if (isPlayerShown() && getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE) {
+                v.setPadding(0, 0, 0, 0);
+            } else {
+                Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+                v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+            }
+            return insets;
+        });
+        ViewCompat.requestApplyInsets(findViewById(android.R.id.content));
+
+        handleIntent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleIntent(intent);
+    }
+
+    /** Si el Intent trae el extra de ViewManager, hay que mostrar el reproductor. Se consume para no repetirlo al recrearse. */
+    private void handleIntent(Intent intent) {
+        if (intent == null || !PlaybackView.class.getName().equals(intent.getStringExtra(ViewManager.EXTRA_SHOW_OVERLAY))) {
+            return;
+        }
+        intent.removeExtra(ViewManager.EXTRA_SHOW_OVERLAY);
+        if (!isPlayerShown()) {
+            // Todavía no se llamó a onResume: el tope de la pila de ViewManager es la pantalla de la que se viene
+            Class<? extends Activity> top = ViewManager.instance(this).getTopActivityClass();
+            mPlayerOrigin = top != null && top != MainActivity.class ? top : null;
+        }
+        mShowPlayerPending = true;
     }
 
     @Override
@@ -31,6 +97,122 @@ public class MainActivity extends MobileActivity {
 
         // Imprescindible: sin esto ViewManager.getTopView() devuelve null
         getViewManager().addTop(this);
+    }
+
+    @Override
+    protected void onResumeFragments() {
+        super.onResumeFragments();
+        if (mShowPlayerPending) {
+            mShowPlayerPending = false;
+            showPlayer();
+        }
+    }
+
+    // ---- Capa del reproductor ----
+
+    private PlaybackFragment findPlayer() {
+        Fragment fragment = getSupportFragmentManager().findFragmentByTag(TAG_PLAYER);
+        return fragment instanceof PlaybackFragment ? (PlaybackFragment) fragment : null;
+    }
+
+    /** true si la capa del reproductor está a la vista. */
+    public boolean isPlayerShown() {
+        PlaybackFragment player = findPlayer();
+        return player != null && player.isAdded() && !player.isHidden();
+    }
+
+    /** Muestra la capa del reproductor: la crea si falta (primera vez o tras cerrarla) o la vuelve a mostrar (mini reproductor). */
+    public void showPlayer() {
+        if (isPlayerShown()) {
+            return;
+        }
+        PlaybackFragment player = findPlayer();
+        findViewById(R.id.player_frame).setVisibility(View.VISIBLE);
+        FragmentTransaction transaction = getSupportFragmentManager().beginTransaction();
+        if (player == null) {
+            transaction.add(R.id.player_frame, new PlaybackFragment(), TAG_PLAYER);
+        } else {
+            transaction.show(player);
+        }
+        commitSafely(transaction);
+        refreshInsets();
+    }
+
+    /** Baja la capa sin cerrarla (música sonando). Trae de vuelta la pantalla de origen si la hay. */
+    void hidePlayer() {
+        PlaybackFragment player = findPlayer();
+        if (player != null && !player.isHidden()) {
+            commitSafely(getSupportFragmentManager().beginTransaction().hide(player));
+        }
+        findViewById(R.id.player_frame).setVisibility(View.GONE);
+        refreshInsets();
+        returnToOrigin();
+    }
+
+    /**
+     * Quita la capa del todo (el player ya se liberó). Con returnToOrigin trae de vuelta la pantalla de la que se vino;
+     * escondida (música cerrada desde la notificación o el mini reproductor) no se trae ninguna.
+     */
+    void closePlayer(boolean returnToOrigin) {
+        PlaybackFragment player = findPlayer();
+        if (player != null) {
+            commitSafely(getSupportFragmentManager().beginTransaction().remove(player));
+        }
+        findViewById(R.id.player_frame).setVisibility(View.GONE);
+        refreshInsets();
+        if (isFinishing()) {
+            return;
+        }
+        if (returnToOrigin) {
+            returnToOrigin();
+        } else {
+            mPlayerOrigin = null;
+        }
+        // Abierto como solo-reproductor (enlace externo): al cerrar se sale a segundo plano, como hacía startParentView
+        if (returnToOrigin && getViewManager().isPlayerOnlyModeEnabled()) {
+            moveTaskToBack(true);
+        }
+    }
+
+    private void returnToOrigin() {
+        Class<? extends Activity> origin = mPlayerOrigin;
+        mPlayerOrigin = null;
+        if (origin != null && !isFinishing()) {
+            startActivity(new Intent(this, origin).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+            overridePendingTransition(0, 0);
+        }
+    }
+
+    /** Re-aplica el relleno de las barras (cambia entre horizontal con la capa y el resto). */
+    void refreshInsets() {
+        ViewCompat.requestApplyInsets(findViewById(android.R.id.content));
+    }
+
+    /** Reparte el toque a las vistas sin pasar por el arrastre del reproductor (lo usa para cancelar a los hijos). */
+    boolean dispatchToViews(MotionEvent event) {
+        return super.dispatchTouchEvent(event);
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        // Arrastrar hacia abajo para minimizar el reproductor
+        if (isPlayerShown()) {
+            PlaybackFragment player = findPlayer();
+            if (player != null && player.handleMinimizeDrag(event)) {
+                return true;
+            }
+        }
+        return super.dispatchTouchEvent(event);
+    }
+
+    /** Aplica la transacción ya (la capa debe existir al volver); si hay otra en curso o el estado se guardó, la deja para después. */
+    private void commitSafely(FragmentTransaction transaction) {
+        try {
+            transaction.commitNowAllowingStateLoss();
+        } catch (IllegalStateException e) {
+            // «FragmentManager is already executing transactions»: se pide desde un ciclo de vida del propio fragmento
+            transaction.commitAllowingStateLoss();
+        }
     }
 
     /**

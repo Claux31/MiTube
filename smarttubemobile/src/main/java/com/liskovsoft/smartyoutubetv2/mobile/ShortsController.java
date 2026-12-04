@@ -24,7 +24,7 @@ import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
 /**
  * Modo Shorts del reproductor: video a pantalla completa, sin lista ni controles, con capa propia
  * (me gusta, no me gusta, compartir, canal, título, progreso) y deslizar vertical para cambiar de video.
- * PlaybackActivity solo avisa de los eventos; aquí vive toda la lógica y el estado a restaurar.
+ * PlaybackFragment solo avisa de los eventos; aquí vive toda la lógica y el estado a restaurar.
  * Los botones usan la misma vía que la lista normal: PlaybackPresenter#onButtonClicked con el estado ACTUAL.
  */
 class ShortsController {
@@ -32,7 +32,7 @@ class ShortsController {
     private static final int SWIPE_MIN_DISTANCE_DP = 80;
     private static final int SWIPE_MIN_VELOCITY = 400; // px/s
 
-    private final PlaybackActivity mActivity;
+    private final PlaybackFragment mFragment;
     private final PlaybackPresenter mPresenter;
     private final PlayerView mPlayerView;
     private final RatioFrameLayout mVideoBox;
@@ -66,8 +66,9 @@ class ShortsController {
     private String mChannelIconUrl;
     private int mSavedResizeMode;
 
-    ShortsController(PlaybackActivity activity, PlayerView playerView, RatioFrameLayout videoBox, View list, ImageButton fullscreenButton) {
-        mActivity = activity;
+    ShortsController(PlaybackFragment fragment, ViewGroup content, PlayerView playerView, RatioFrameLayout videoBox, View list, ImageButton fullscreenButton) {
+        mFragment = fragment;
+        final android.app.Activity activity = fragment.requireActivity();
         mPresenter = PlaybackPresenter.instance(activity);
         mPlayerView = playerView;
         mVideoBox = videoBox;
@@ -77,7 +78,6 @@ class ShortsController {
         mSwipeDistance = (int) (SWIPE_MIN_DISTANCE_DP * activity.getResources().getDisplayMetrics().density);
 
         // Sobre el contenido (que ya lleva padding de barras del sistema): la capa respeta los insets sin más
-        ViewGroup content = activity.findViewById(android.R.id.content);
         mOverlay = LayoutInflater.from(activity).inflate(R.layout.view_shorts_overlay, content, false);
         content.addView(mOverlay);
 
@@ -94,15 +94,15 @@ class ShortsController {
 
         // Igual que la lista: se pasa el estado ACTUAL, el presenter alterna por su cuenta
         mOverlay.findViewById(R.id.shorts_like).setOnClickListener(
-                v -> mPresenter.onButtonClicked(R.id.action_thumbs_up, mActivity.getButtonState(R.id.action_thumbs_up)));
+                v -> mPresenter.onButtonClicked(R.id.action_thumbs_up, mFragment.getButtonState(R.id.action_thumbs_up)));
         mOverlay.findViewById(R.id.shorts_dislike).setOnClickListener(
-                v -> mPresenter.onButtonClicked(R.id.action_thumbs_down, mActivity.getButtonState(R.id.action_thumbs_down)));
+                v -> mPresenter.onButtonClicked(R.id.action_thumbs_down, mFragment.getButtonState(R.id.action_thumbs_down)));
         mSubscribe.setOnClickListener(
-                v -> mPresenter.onButtonClicked(R.id.action_subscribe, mActivity.getButtonState(R.id.action_subscribe)));
+                v -> mPresenter.onButtonClicked(R.id.action_subscribe, mFragment.getButtonState(R.id.action_subscribe)));
         mOverlay.findViewById(R.id.shorts_share).setOnClickListener(v -> {
-            Video video = mActivity.getVideo();
+            Video video = mFragment.getVideo();
             if (video != null && video.videoId != null) {
-                Utils.displayShareVideoDialog(mActivity, video.videoId);
+                Utils.displayShareVideoDialog(mFragment.requireActivity(), video.videoId);
             }
         });
 
@@ -114,7 +114,7 @@ class ShortsController {
 
             @Override
             public boolean onSingleTapConfirmed(MotionEvent e) {
-                mActivity.setPlayWhenReady(!mActivity.getPlayWhenReady());
+                mFragment.setPlayWhenReady(!mFragment.getPlayWhenReady());
                 return true;
             }
 
@@ -160,7 +160,7 @@ class ShortsController {
         }
     }
 
-    /** Estado de botones o ícono del canal cambiaron (los reenvía PlaybackActivity). */
+    /** Estado de botones o ícono del canal cambiaron (los reenvía PlaybackFragment). */
     void onStateChanged(String channelIconUrl) {
         if (channelIconUrl != null) {
             mChannelIconUrl = channelIconUrl;
@@ -180,7 +180,7 @@ class ShortsController {
         mHandler.removeCallbacks(mTick);
     }
 
-    /** Re-aplica el layout a pantalla completa (PlaybackActivity lo llama al girar). */
+    /** Re-aplica el layout a pantalla completa (PlaybackFragment lo llama al girar). */
     void applyLayout() {
         mVideoBox.setRatioEnabled(false);
         ViewGroup.LayoutParams params = mVideoBox.getLayoutParams();
@@ -213,7 +213,7 @@ class ShortsController {
         mPlayerView.setUseController(true);
         mFullscreenButton.setVisibility(View.VISIBLE);
         // Vuelve al layout normal según la orientación actual
-        mActivity.restoreNormalLayout();
+        mFragment.restoreNormalLayout();
     }
 
     private void startTick() {
@@ -224,9 +224,9 @@ class ShortsController {
     }
 
     private void updateProgress() {
-        long duration = mActivity.getDurationMs();
+        long duration = mFragment.getDurationMs();
         if (duration > 0) {
-            float fraction = Math.min(1f, Math.max(0f, mActivity.getPositionMs() / (float) duration));
+            float fraction = Math.min(1f, Math.max(0f, mFragment.getPositionMs() / (float) duration));
             mProgress.setScaleX(fraction);
         }
     }
@@ -236,7 +236,7 @@ class ShortsController {
     }
 
     private void refresh() {
-        Video video = mActivity.getVideo();
+        Video video = mFragment.getVideo();
         if (video == null) {
             return;
         }
@@ -249,10 +249,10 @@ class ShortsController {
         mSubscribe.setVisibility(hasAuthor ? View.VISIBLE : View.INVISIBLE);
 
         // Mismos recursos y criterio que la lista: ON = relleno, OFF = contorno
-        bindReaction(mLikeIcon, mLikeCount, mActivity.getButtonState(R.id.action_thumbs_up), video.likeCount, R.string.shorts_like);
-        bindReaction(mDislikeIcon, mDislikeCount, mActivity.getButtonState(R.id.action_thumbs_down), video.dislikeCount, R.string.shorts_dislike);
+        bindReaction(mLikeIcon, mLikeCount, mFragment.getButtonState(R.id.action_thumbs_up), video.likeCount, R.string.shorts_like);
+        bindReaction(mDislikeIcon, mDislikeCount, mFragment.getButtonState(R.id.action_thumbs_down), video.dislikeCount, R.string.shorts_dislike);
 
-        boolean subscribed = mActivity.getButtonState(R.id.action_subscribe) == PlayerUI.BUTTON_ON;
+        boolean subscribed = mFragment.getButtonState(R.id.action_subscribe) == PlayerUI.BUTTON_ON;
         mSubscribe.setText(subscribed ? R.string.shorts_subscribed : R.string.shorts_subscribe);
         mSubscribe.setBackgroundResource(subscribed ? R.drawable.bg_pill : R.drawable.bg_shorts_subscribe);
         mSubscribe.setTextColor(subscribed ? Color.parseColor("#AAAAAA") : Color.BLACK);

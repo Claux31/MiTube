@@ -100,7 +100,8 @@
             </intent-filter>
         </activity>
 
-        <!-- Pantalla principal (raíz). Sin launchMode: MainActivity, Search, ChannelUploads y el reproductor comparten UN task
+        <!-- Pantalla principal (raíz) y anfitriona del reproductor (PlaybackFragment, una capa encima; ver MainActivity#showPlayer).
+             Sin launchMode: MainActivity, Search y ChannelUploads comparten UN task
              (así las animaciones entre ellas son las de la app y no el cambio lateral entre tasks). ViewManager las reutiliza con
              REORDER_TO_FRONT (ver MobileApplication#setupViewManager), de modo que no se duplican ni se destruye el reproductor -->
         <activity
@@ -137,14 +138,6 @@
             android:launchMode="singleInstance"
             android:theme="@style/MobileDialogTheme"
             android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|layoutDirection"
-            android:screenOrientation="unspecified" />
-        <!-- Reproductor a pantalla completa (PlaybackView). Padre: MainActivity. configChanges: girar no recrea el player.
-             Tema translúcido (ver PlayerTheme); mismo task que MainActivity -->
-        <activity
-            android:name=".PlaybackActivity"
-            android:exported="false"
-            android:theme="@style/PlayerTheme"
-            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|layoutDirection|keyboardHidden"
             android:screenOrientation="unspecified" />
         <!-- Notificación y servicio en primer plano para que el audio siga con la pantalla bloqueada o la app en segundo plano -->
         <service

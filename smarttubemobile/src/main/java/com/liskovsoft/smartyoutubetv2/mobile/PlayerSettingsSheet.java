@@ -34,7 +34,7 @@ import java.util.Map;
 
 /**
  * Hoja inferior de ajustes del reproductor (tuerca): Calidad, Velocidad, Subtítulos, Pista de audio y «En marcha» (audio en segundo plano).
- * No tiene lógica propia de reproducción: las listas salen de PlaybackActivity (ExoPlayerController) y se aplican como en
+ * No tiene lógica propia de reproducción: las listas salen de PlaybackFragment (ExoPlayerController) y se aplican como en
  * los diálogos de TV (HQDialogController.selectFormat, AppDialogUtil.createSpeedListCategory). Solo trabaja al tocar.
  */
 class PlayerSettingsSheet {
@@ -51,14 +51,18 @@ class PlayerSettingsSheet {
         }
     }
 
-    private final PlaybackActivity mActivity;
+    private final PlaybackFragment mFragment;
+    // Contexto para recursos, prefs y el Dialog
+    private final android.app.Activity mActivity;
     private final Runnable mOnSubtitleChanged;
     private final Dialog mDialog;
     private final TextView mHeader;
     private final LinearLayout mRows;
     private final LayoutInflater mInflater;
 
-    PlayerSettingsSheet(PlaybackActivity activity, Runnable onSubtitleChanged) {
+    PlayerSettingsSheet(PlaybackFragment fragment, Runnable onSubtitleChanged) {
+        mFragment = fragment;
+        final android.app.Activity activity = fragment.requireActivity();
         mActivity = activity;
         mOnSubtitleChanged = onSubtitleChanged;
         mInflater = LayoutInflater.from(activity);
@@ -89,7 +93,7 @@ class PlayerSettingsSheet {
         mRows.removeAllViews();
 
         addMainRow(R.drawable.ic_quality, R.string.player_quality, currentVideoLabel(), this::showQuality);
-        addMainRow(R.drawable.ic_speed, R.string.player_speed, speedLabel(mActivity.getSpeed()), this::showSpeed);
+        addMainRow(R.drawable.ic_speed, R.string.player_speed, speedLabel(mFragment.getSpeed()), this::showSpeed);
         addMainRow(R.drawable.ic_cc, R.string.player_subtitles, currentSubtitleLabel(), this::showSubtitles);
         addMainRow(R.drawable.ic_audiotrack, R.string.player_audio_track, currentAudioLabel(), this::showAudio);
         // Interruptor: toca y cambia en el sitio (sin submenú), por eso sin chevron
@@ -144,7 +148,7 @@ class PlayerSettingsSheet {
     }
 
     private void showQuality() {
-        List<FormatItem> formats = mActivity.getVideoFormats();
+        List<FormatItem> formats = mFragment.getVideoFormats();
         List<Option> options = new ArrayList<>();
 
         if (formats != null) {
@@ -152,7 +156,7 @@ class PlayerSettingsSheet {
             for (int i = 0; i < formats.size(); i++) {
                 FormatItem format = formats.get(i);
                 options.add(new Option(labels.get(i), format.isSelected(),
-                        () -> HQDialogController.selectFormat(mActivity, mActivity, format)));
+                        () -> HQDialogController.selectFormat(mActivity, mFragment, format)));
             }
         }
 
@@ -164,12 +168,12 @@ class PlayerSettingsSheet {
         // Mismas listas que AppDialogUtil.createSpeedListCategory
         float[] speeds = tweaks.isLongSpeedListEnabled() ? Utils.SPEED_LIST_LONG :
                 tweaks.isExtraLongSpeedListEnabled() ? Utils.SPEED_LIST_EXTRA_LONG : Utils.SPEED_LIST_SHORT;
-        float current = mActivity.getSpeed();
+        float current = mFragment.getSpeed();
         List<Option> options = new ArrayList<>();
 
         for (float speed : speeds) {
             // setSpeed dispara onSpeedChanged y VideoStateController guarda la velocidad (por canal si está activo)
-            options.add(new Option(speedLabel(speed), speed == current, () -> mActivity.setSpeed(speed)));
+            options.add(new Option(speedLabel(speed), speed == current, () -> mFragment.setSpeed(speed)));
         }
 
         showOptions(R.string.player_speed, options);
@@ -268,12 +272,12 @@ class PlayerSettingsSheet {
     }
 
     private void showSubtitles() {
-        List<FormatItem> formats = mActivity.getSubtitleFormats();
+        List<FormatItem> formats = mFragment.getSubtitleFormats();
         List<Option> options = new ArrayList<>();
 
         if (formats != null) {
             formats = sortSubtitles(formats);
-            FormatItem current = mActivity.getSubtitleFormat();
+            FormatItem current = mFragment.getSubtitleFormat();
             boolean currentOff = current == null || current.isDefault();
             List<String> labels = dedupe(formats, PlayerSettingsSheet::subtitleLabel);
             for (int i = 0; i < formats.size(); i++) {
@@ -283,7 +287,7 @@ class PlayerSettingsSheet {
                         : !currentOff && Helpers.equals(format.getLanguage(), current.getLanguage());
                 options.add(new Option(labels.get(i), selected, () -> {
                     // Igual que el diálogo de TV (PlayerUIController.onSubtitleLongClicked)
-                    mActivity.setFormat(format);
+                    mFragment.setFormat(format);
                     PlayerData.instance(mActivity).setFormat(format);
                     mOnSubtitleChanged.run();
                 }));
@@ -298,7 +302,7 @@ class PlayerSettingsSheet {
      * cada códec y bitrate, y eso solo confunde. Al elegir se aplica esa pista y common conserva el idioma.
      */
     private void showAudio() {
-        List<FormatItem> formats = mActivity.getAudioFormats();
+        List<FormatItem> formats = mFragment.getAudioFormats();
         List<Option> options = new ArrayList<>();
 
         if (formats != null) {
@@ -319,7 +323,7 @@ class PlayerSettingsSheet {
             for (Map.Entry<String, FormatItem> entry : best.entrySet()) {
                 FormatItem format = entry.getValue();
                 options.add(new Option(entry.getKey(), selected.containsKey(entry.getKey()),
-                        () -> HQDialogController.selectFormat(mActivity, mActivity, format)));
+                        () -> HQDialogController.selectFormat(mActivity, mFragment, format)));
             }
         }
 
@@ -436,14 +440,14 @@ class PlayerSettingsSheet {
     }
 
     private String currentVideoLabel() {
-        return videoLabel(mActivity, mActivity.getVideoFormat());
+        return videoLabel(mActivity, mFragment.getVideoFormat());
     }
 
     private String currentSubtitleLabel() {
-        return subtitleLabel(mActivity, mActivity.getSubtitleFormat());
+        return subtitleLabel(mActivity, mFragment.getSubtitleFormat());
     }
 
     private String currentAudioLabel() {
-        return audioLabel(mActivity, mActivity.getAudioFormat());
+        return audioLabel(mActivity, mFragment.getAudioFormat());
     }
 }
