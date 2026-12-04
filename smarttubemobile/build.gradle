@@ -21,9 +21,16 @@ android {
 
         multiDexEnabled = true
 
-        // Un solo APK con las dos ABI de los equipos objetivo (A33 = arm64, A01/A03 pueden ser 32 bits)
-        ndk {
-            abiFilters 'armeabi-v7a', 'arm64-v8a'
+    }
+
+    // Un APK por ABI (A33 = arm64, A01/A03 pueden ser 32 bits), sin universal: cada uno lleva solo sus .so.
+    // No se usa ndk.abiFilters: con splits.abi AGP lo rechaza; 'include' ya limita las ABI.
+    splits {
+        abi {
+            enable true
+            reset()
+            include 'armeabi-v7a', 'arm64-v8a'
+            universalApk false
         }
     }
 
@@ -41,7 +48,10 @@ android {
     // El APK lleva el nombre de la app (MiTube) en vez del nombre del módulo: MiTube-<flavor>-<buildType>.apk
     applicationVariants.all { variant ->
         variant.outputs.all { output ->
-            output.outputFileName = "MiTube-${variant.flavorName}-${variant.buildType.name}.apk"
+            // Con splits, cada output trae su ABI; si no hay (universal), no se añade sufijo
+            def abi = output.getFilter(com.android.build.OutputFile.ABI)
+            def sufijo = abi ? "-${abi}" : ""
+            output.outputFileName = "MiTube-${variant.flavorName}${sufijo}-${variant.buildType.name}.apk"
         }
     }
 }
