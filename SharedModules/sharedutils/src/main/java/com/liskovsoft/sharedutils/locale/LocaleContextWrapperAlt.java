@@ -1,6 +1,5 @@
 package com.liskovsoft.sharedutils.locale;
 
-import android.annotation.TargetApi;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.res.Configuration;
@@ -25,18 +24,10 @@ public class LocaleContextWrapperAlt extends ContextWrapper {
         if (!language.equals("") && !sysLocale.getLanguage().equals(language)) {
             Locale locale = new Locale(language);
             Locale.setDefault(locale);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                setSystemLocale(config, locale);
-            } else {
-                setSystemLocaleLegacy(config, locale);
-            }
+            setSystemLocale(config, locale);
 
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            context = context.createConfigurationContext(config);
-        } else {
-            context.getResources().updateConfiguration(config, context.getResources().getDisplayMetrics());
-        }
+        context = context.createConfigurationContext(config);
         return new LocaleContextWrapper(context);
     }
 
@@ -45,7 +36,6 @@ public class LocaleContextWrapperAlt extends ContextWrapper {
         return config.locale;
     }
 
-    @TargetApi(Build.VERSION_CODES.N)
     public static Locale getSystemLocale(Configuration config){
         return config.getLocales().get(0);
     }
@@ -55,7 +45,6 @@ public class LocaleContextWrapperAlt extends ContextWrapper {
         config.locale = locale;
     }
 
-    @TargetApi(Build.VERSION_CODES.N)
     public static void setSystemLocale(Configuration config, Locale locale){
         config.setLocale(locale);
     }

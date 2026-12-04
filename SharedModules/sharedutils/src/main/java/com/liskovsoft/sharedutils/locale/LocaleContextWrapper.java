@@ -4,7 +4,6 @@ import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.res.Configuration;
 import android.content.res.Resources;
-import android.os.Build.VERSION;
 import android.os.LocaleList;
 import android.util.DisplayMetrics;
 
@@ -39,21 +38,13 @@ public class LocaleContextWrapper extends ContextWrapper {
             configuration.densityDpi = (int) (customMetrics.density * 160); // 160 is the baseline DPI
         }
 
-        if (VERSION.SDK_INT >= 24) {
-            configuration.setLocale(newLocale);
+        configuration.setLocale(newLocale);
 
-            LocaleList localeList = new LocaleList(newLocale);
-            LocaleList.setDefault(localeList);
-            configuration.setLocales(localeList);
+        LocaleList localeList = new LocaleList(newLocale);
+        LocaleList.setDefault(localeList);
+        configuration.setLocales(localeList);
 
-            context = context.createConfigurationContext(configuration);
-        } else if (VERSION.SDK_INT >= 17) {
-            configuration.setLocale(newLocale);
-            context = context.createConfigurationContext(configuration);
-        } else {
-            configuration.locale = newLocale;
-            res.updateConfiguration(configuration, res.getDisplayMetrics());
-        }
+        context = context.createConfigurationContext(configuration);
 
         return new ContextWrapper(context);
     }

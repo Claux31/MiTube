@@ -109,12 +109,7 @@ internal fun hasUsbServiceBug(context: Context): Boolean {
  * API < 19: executes JS without result (callback ignored).
  */
 internal fun WebView.evaluateJavascriptLegacy(script: String, resultCallback: ValueCallback<String>?) {
-    if (Build.VERSION.SDK_INT >= 19) {
-        evaluateJavascript(script, resultCallback)
-    } else {
-        // NOTE: callbacks not supported. Use jsInterface instead
-        loadUrl("javascript:(function() { $script })();")
-    }
+    evaluateJavascript(script, resultCallback)
 }
 
 /**

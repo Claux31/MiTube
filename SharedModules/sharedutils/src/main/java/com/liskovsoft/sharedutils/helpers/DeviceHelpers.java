@@ -6,7 +6,6 @@ import android.media.MediaCodecInfo;
 import android.media.MediaCodecInfo.CodecCapabilities;
 import android.media.MediaCodecList;
 import android.os.Build;
-import android.os.Build.VERSION;
 import android.provider.Settings;
 import android.util.Range;
 import android.util.TypedValue;
@@ -65,12 +64,6 @@ public final class DeviceHelpers {
      */
     private static final boolean PH7M_EU_5596 = Build.VERSION.SDK_INT >= 26
             && Build.DEVICE.equals("PH7M_EU_5596");
-    /**
-     * <p>Philips QM16XE.</p>
-     * <p>Blacklist reason: black screen</p>
-     */
-    private static final boolean QM16XE_U = Build.VERSION.SDK_INT == 23
-            && Build.DEVICE.equals("QM16XE_U");
     /**
      * <p>Sony Bravia VH1.</p>
      * <p>Processor: MT5895</p>
@@ -174,7 +167,6 @@ public final class DeviceHelpers {
         return !HI3798MV200
                 && !CVT_MT5886_EU_1G
                 && !REALTEKATV
-                && !QM16XE_U
                 && !BRAVIA_VH1
                 && !BRAVIA_VH2
                 && !BRAVIA_ATV2
@@ -191,32 +183,20 @@ public final class DeviceHelpers {
     public static boolean isWebViewSupported() {
         try {
             CookieManager.getInstance();
-            return !isWebViewBroken();
+            return true;
         } catch (final Throwable ignored) {
             return false;
         }
-    }
-
-    private static boolean isWebViewBroken() {
-        return Build.VERSION.SDK_INT == 19 && isTCL(); // "TCL TV - Harman"
-    }
-
-    private static boolean isTCL() {
-        return Build.MANUFACTURER.toLowerCase().contains("tcl") || Build.BRAND.toLowerCase().contains("tcl");
     }
 
     @SuppressWarnings("deprecation")
     public static String getPrimaryAbi() {
         String primaryAbi;
 
-        if (Build.VERSION.SDK_INT >= 21) {
-            // For modern devices, use the preferred SUPPORTED_ABIS
-            String[] abis = Build.SUPPORTED_ABIS;
-            if (abis != null && abis.length > 0) {
-                primaryAbi = abis[0];
-            } else {
-                primaryAbi = Build.CPU_ABI;
-            }
+        // Use the preferred SUPPORTED_ABIS
+        String[] abis = Build.SUPPORTED_ABIS;
+        if (abis != null && abis.length > 0) {
+            primaryAbi = abis[0];
         } else {
             primaryAbi = Build.CPU_ABI;
         }
@@ -335,10 +315,6 @@ public final class DeviceHelpers {
      * <a href="https://developer.android.com/reference/android/media/MediaCodec">More info</a>
      */
     private static int getCodecMaxHeight(String mimeType) {
-        if (VERSION.SDK_INT < 21) {
-            return -1;
-        }
-
         try {
             MediaCodecInfo[] codecInfos = new MediaCodecList(MediaCodecList.ALL_CODECS).getCodecInfos();
 

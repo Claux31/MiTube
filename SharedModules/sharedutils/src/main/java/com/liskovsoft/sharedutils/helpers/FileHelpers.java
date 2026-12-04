@@ -1,9 +1,7 @@
 package com.liskovsoft.sharedutils.helpers;
 
-import android.annotation.SuppressLint;
 import android.content.Context;
 import android.net.Uri;
-import android.os.Build.VERSION;
 import android.os.Environment;
 import android.text.TextUtils;
 
@@ -96,11 +94,9 @@ public class FileHelpers {
     public static File getExternalMediaDirectory(Context context) {
         File result = null;
 
-        if (VERSION.SDK_INT >= 21) {
-            File[] dirs = context.getExternalMediaDirs();
-            if (dirs != null && dirs.length > 0) {
-                result = dirs[0];
-            }
+        File[] dirs = context.getExternalMediaDirs();
+        if (dirs != null && dirs.length > 0) {
+            result = dirs[0];
         }
 
         if (result == null) {
@@ -142,29 +138,7 @@ public class FileHelpers {
      * @param context only Activity context is supported
      */
     public static void checkCachePermissions(Context context) {
-        // Only acts on SDK <= 23. Skipping avoids storage I/O that can block for a minute after boot on slow boxes
-        // (AppUpdateChecker calls this on the main thread).
-        if (VERSION.SDK_INT > 23) {
-            return;
-        }
-
-        File cacheDir = null;
-
-        try {
-            // Android 6.0 fix (providers not supported)
-            cacheDir = context.getExternalCacheDir();
-        } catch (ArrayIndexOutOfBoundsException e) { // Fix for Hisilicon (HiDPTAndroid Hi3751V553, Android 7)
-            e.printStackTrace();
-        }
-
-        if (cacheDir == null || !cacheDir.canWrite()) { // no storage, try to use internal one
-            cacheDir = Environment.getExternalStorageDirectory();
-
-            if (cacheDir == null || !cacheDir.canWrite()) {
-                // On Android 6.0 we can't use file providers so we need to ask a permissions
-                PermissionHelpers.verifyStoragePermissions(context); // should be an Activity context
-            }
-        }
+        // Solo actuaba en SDK <= 23; con minSdk 24 no hace nada (y evita I/O de almacenamiento que bloquea el hilo principal)
     }
 
     public static File getBackupDir(Context context) {
@@ -547,24 +521,12 @@ public class FileHelpers {
     public static Uri getFileUri(Context context, String filePath) {
         // If your targetSdkVersion is 24 (Android 7.0) or higher, we have to use FileProvider class
         // https://stackoverflow.com/questions/38200282/android-os-fileuriexposedexception-file-storage-emulated-0-test-txt-exposed
-        if (VERSION.SDK_INT >= 24) {
-            try {
-                return FileProvider.getUriForFile(context, context.getApplicationContext().getPackageName() + ".update_provider", new File(filePath));
-            } catch (IllegalArgumentException e) {
-                // Failed to find configured root that contains /storage/emulated/0/Android/data/com.liskovsoft.smarttubetv.beta/cache/update.apk
-                return null;
-            }
-        } else {
-            return Uri.fromFile(setReadable(new File(filePath)));
+        try {
+            return FileProvider.getUriForFile(context, context.getApplicationContext().getPackageName() + ".update_provider", new File(filePath));
+        } catch (IllegalArgumentException e) {
+            // Failed to find configured root that contains /storage/emulated/0/Android/data/com.liskovsoft.smarttubetv.beta/cache/update.apk
+            return null;
         }
-    }
-
-    @SuppressLint("SetWorldReadable")
-    private static File setReadable(File file) {
-        // Fix for Android 4 if install from the internal storage
-        // E.g. file:///data/data/<your.app>/cache/update.apk
-        file.setReadable(true, false);
-        return file;
     }
 
     public static Uri getFileUri(Context context, File filePath) {

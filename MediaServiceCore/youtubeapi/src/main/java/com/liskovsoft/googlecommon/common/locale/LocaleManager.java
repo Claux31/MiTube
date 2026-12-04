@@ -1,6 +1,5 @@
 package com.liskovsoft.googlecommon.common.locale;
 
-import android.os.Build.VERSION;
 import com.liskovsoft.sharedutils.locale.LocaleUpdater;
 import com.liskovsoft.sharedutils.locale.LocaleUtility;
 import com.liskovsoft.sharedutils.prefs.GlobalPreferences;
@@ -61,13 +60,9 @@ public class LocaleManager {
     private void initLang() {
         Locale locale = getLocale();
 
-        if (VERSION.SDK_INT >= 21) {
-            // Use BCP-47 code for language code to get content with correct language.
-            // For example, BCP-47 has zn-CN for simplified Chinese and zh-TW for traditional Chinese.
-            mLang = locale.toLanguageTag();
-        } else {
-            mLang = locale.getLanguage();
-        }
+        // Use BCP-47 code for language code to get content with correct language.
+        // For example, BCP-47 has zn-CN for simplified Chinese and zh-TW for traditional Chinese.
+        mLang = locale.toLanguageTag();
 
         mCountry = locale.getCountry();
     }

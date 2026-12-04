@@ -511,18 +511,8 @@ public final class Helpers {
     }
 
     public static boolean isMicAvailable(Context context) {
-        PackageManager pm = context.getPackageManager();
-
-        boolean isMicAvail = pm.hasSystemFeature(PackageManager.FEATURE_MICROPHONE);
-
-        //boolean isLeanback = false;
-        //
-        //if (VERSION.SDK_INT >= 21) {
-        //    // Android TV user likely have mics
-        //    isLeanback = isAndroidTV(context) || isAmazonFireTVDevice();
-        //}
-
-        return isMicAvail || VERSION.SDK_INT >= 21;
+        // Con minSdk 24 siempre se asume micrófono disponible
+        return true;
     }
 
     public static boolean isAndroidTVLauncher(Context context) {
@@ -557,7 +547,7 @@ public final class Helpers {
     }
 
     public static boolean isATVRecommendationsSupported(Context context) {
-        boolean isApiSupported = VERSION.SDK_INT >= 21 && VERSION.SDK_INT < 26;
+        boolean isApiSupported = VERSION.SDK_INT < 26;
         return isApiSupported && (isAndroidTVLauncher(context) || isAmazonFireTVDevice());
     }
 
@@ -566,7 +556,7 @@ public final class Helpers {
             return false;
         }
 
-        return VERSION.SDK_INT >= 24 && context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE);
+        return context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE);
     }
 
     public static boolean isTouchSupported(Context context) {
@@ -579,10 +569,6 @@ public final class Helpers {
 
     public static boolean isAndroidTV(Context context) {
         PackageManager pm = context.getPackageManager();
-
-        if (VERSION.SDK_INT <= 21) {
-            return false;
-        }
 
         return (pm.hasSystemFeature(PackageManager.FEATURE_TELEVISION)
                 || pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK));
@@ -641,14 +627,10 @@ public final class Helpers {
 
         View decorView = activity.getWindow().getDecorView();
 
-        if (VERSION.SDK_INT >= 19) {
-            // https://developer.android.com/codelabs/gesture-navigation
-            // Keep navigation bar in gesture mode to support gestures
-            int hideNavigation = isEdgeToEdgeEnabled(activity) != 2 ? View.SYSTEM_UI_FLAG_HIDE_NAVIGATION : 0;
-            decorView.setSystemUiVisibility(hideNavigation | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
-        } else {
-            decorView.setSystemUiVisibility(View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_FULLSCREEN);
-        }
+        // https://developer.android.com/codelabs/gesture-navigation
+        // Keep navigation bar in gesture mode to support gestures
+        int hideNavigation = isEdgeToEdgeEnabled(activity) != 2 ? View.SYSTEM_UI_FLAG_HIDE_NAVIGATION : 0;
+        decorView.setSystemUiVisibility(hideNavigation | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
     }
 
     /**
@@ -670,17 +652,14 @@ public final class Helpers {
             // Keep navigation bar in gesture mode to support gestures???
             //int hideNavigation = isEdgeToEdgeEnabled(activity) != 2 ? (View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION) : 0;
             int hideNavigation = View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION;
-            int sticky = VERSION.SDK_INT >= 19 ? View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY : 0;
-            activity.getWindow().getDecorView().setSystemUiVisibility(hideNavigation | sticky | View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_FULLSCREEN);
+            activity.getWindow().getDecorView().setSystemUiVisibility(hideNavigation | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_FULLSCREEN);
         }
 
-        if (VERSION.SDK_INT >= 19) {
-            // Make status and nav bars transparent
-            // <item name="android:windowTranslucentStatus">false</item>
-            // <item name="android:windowTranslucentNavigation">false</item>
-            activity.getWindow().setFlags(LayoutParams.FLAG_TRANSLUCENT_STATUS, LayoutParams.FLAG_TRANSLUCENT_STATUS);
-            activity.getWindow().setFlags(LayoutParams.FLAG_TRANSLUCENT_NAVIGATION, LayoutParams.FLAG_TRANSLUCENT_NAVIGATION);
-        }
+        // Make status and nav bars transparent
+        // <item name="android:windowTranslucentStatus">false</item>
+        // <item name="android:windowTranslucentNavigation">false</item>
+        activity.getWindow().setFlags(LayoutParams.FLAG_TRANSLUCENT_STATUS, LayoutParams.FLAG_TRANSLUCENT_STATUS);
+        activity.getWindow().setFlags(LayoutParams.FLAG_TRANSLUCENT_NAVIGATION, LayoutParams.FLAG_TRANSLUCENT_NAVIGATION);
 
         if (hasNotch(activity)) {
             // Use space of phone's display cutout/notch area
@@ -2154,17 +2133,15 @@ public final class Helpers {
      * https://developer.amazon.com/docs/fire-tv/implement-voiceview-accessibility-features-fire-os.html
      */
     public static void describedBy(View view, Integer... ids) {
-        if (Build.VERSION.SDK_INT >= 19) {
-            // You can set extras on a button which is described by some
-            // static text elsewhere on the screen as follows.
-            view.setAccessibilityDelegate(new View.AccessibilityDelegate() {
-                public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
-                    super.onInitializeAccessibilityNodeInfo(host, info);
-                    info.getExtras().putString("com.amazon.accessibility.describedBy", Helpers.merge(" ", (Object[]) ids));
-                    info.setEnabled(host.isEnabled());
-                }
-            });
-        }
+        // You can set extras on a button which is described by some
+        // static text elsewhere on the screen as follows.
+        view.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(host, info);
+                info.getExtras().putString("com.amazon.accessibility.describedBy", Helpers.merge(" ", (Object[]) ids));
+                info.setEnabled(host.isEnabled());
+            }
+        });
     }
 
     /**

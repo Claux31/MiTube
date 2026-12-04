@@ -4,7 +4,6 @@ import android.content.Context;
 import android.content.pm.ApplicationInfo;
 import android.content.res.Configuration;
 import android.content.res.Resources;
-import android.os.Build.VERSION;
 import android.os.LocaleList;
 import com.liskovsoft.sharedutils.helpers.Helpers;
 
@@ -95,9 +94,7 @@ class LocaleUpdaterHelper {
         Configuration config = resources.getConfiguration();
         config.locale = locale;
 
-        if (VERSION.SDK_INT >= 24) {
-            config.setLocales(new LocaleList(locale));
-        }
+        config.setLocales(new LocaleList(locale));
 
         resources
                 .updateConfiguration(

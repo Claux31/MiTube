@@ -1,6 +1,5 @@
 package com.liskovsoft.sharedutils.helpers
 
-import android.os.Build
 import com.liskovsoft.sharedutils.mylogger.Log
 import com.liskovsoft.sharedutils.okhttp.DohProviders
 import info.guardianproject.netcipher.NetCipher
@@ -30,10 +29,6 @@ object NetworkHelpers {
      */
     @JvmStatic
     fun getDohURLConnection(url: URL): HttpURLConnection {
-        if (Build.VERSION.SDK_INT <= 19) {
-            return getBestHttpsURLConnection(url)
-        }
-
         return DohProviders.cachedGoogle?.let {
             val ipAddress = it.lookup(url.host)
 

@@ -1,19 +1,16 @@
 package com.liskovsoft.sharedutils.helpers;
 
 import android.Manifest;
-import android.annotation.TargetApi;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
-import android.os.Build.VERSION;
 import android.provider.Settings;
 import androidx.annotation.Nullable;
 import androidx.core.app.ActivityCompat;
 
-@TargetApi(16)
 public class PermissionHelpers {
     // Storage Permissions
     public static final int REQUEST_EXTERNAL_STORAGE = 112;
@@ -124,12 +121,10 @@ public class PermissionHelpers {
             return false;
         }
 
-        if (VERSION.SDK_INT >= 23) {
-            for (String permission : permissions) {
-                int result = ActivityCompat.checkSelfPermission(context, permission);
-                if (result != PackageManager.PERMISSION_GRANTED) {
-                    return false;
-                }
+        for (String permission : permissions) {
+            int result = ActivityCompat.checkSelfPermission(context, permission);
+            if (result != PackageManager.PERMISSION_GRANTED) {
+                return false;
             }
         }
 

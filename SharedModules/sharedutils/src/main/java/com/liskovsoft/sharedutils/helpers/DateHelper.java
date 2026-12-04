@@ -1,6 +1,5 @@
 package com.liskovsoft.sharedutils.helpers;
 
-import android.os.Build;
 
 import com.liskovsoft.sharedutils.prefs.GlobalPreferences;
 
@@ -28,9 +27,7 @@ public class DateHelper {
             return 0;
         }
 
-        // Unknown pattern character 'X'
-        boolean supportXPattern = Build.VERSION.SDK_INT > 23;
-        String longPattern = "yyyy-MM-dd'T'HH:mm:ss" + (timestamp.contains("+") && supportXPattern ? "X" : "");
+        String longPattern = "yyyy-MM-dd'T'HH:mm:ss" + (timestamp.contains("+") ? "X" : "");
         String shortPattern = "yyyy-MM-dd";
         SimpleDateFormat format = new SimpleDateFormat(timestamp.contains("T") ? longPattern : shortPattern, Locale.US);
         format.setTimeZone(TimeZone.getTimeZone("UTC"));
@@ -53,9 +50,7 @@ public class DateHelper {
             return null;
         }
 
-        // Unknown pattern character 'X'
-        boolean supportXPattern = Build.VERSION.SDK_INT > 23;
-        String longPattern = "yyyy-MM-dd'T'HH:mm:ss" + (timestamp.contains("+") && supportXPattern ? "X" : "");
+        String longPattern = "yyyy-MM-dd'T'HH:mm:ss" + (timestamp.contains("+") ? "X" : "");
         String shortPattern = "yyyy-MM-dd";
         SimpleDateFormat format = new SimpleDateFormat(timestamp.contains("T") ? longPattern : shortPattern, Locale.US);
         format.setTimeZone(TimeZone.getTimeZone("UTC"));

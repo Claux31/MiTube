@@ -119,12 +119,6 @@ final class OkHttpCommons {
      * Fixing SSL handshake timed out (probably provider issues in some countries)
      */
     private static void setupConnectionFixOrigin(OkHttpClient.Builder okBuilder) {
-        // TLS 1.2 not supported on pre Lollipop (fallback to TLS 1.0)
-        // Note, TLS 1.0 doesn't have SNI support. So, fix should work.
-        if (VERSION.SDK_INT <= 19) {
-            return;
-        }
-
         ConnectionSpec cs = new ConnectionSpec.Builder(ConnectionSpec.COMPATIBLE_TLS)
                 .tlsVersions(TlsVersion.TLS_1_2)
                 .cipherSuites(
