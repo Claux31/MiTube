@@ -992,19 +992,24 @@ public class AppDialogUtil {
             // Copia a la caché fuera del hilo principal. Los importadores solo hacen file.readText():
             // no dependen del nombre ni de la extensión, así que el nombre del temporal es fijo.
             File[] temp = new File[1];
+            // onFinish de RxHelper es el onComplete: no corre si hay error, así que el borrado
+            // se llama desde ambos lambdas (éxito y error).
+            Runnable deleteTemp = () -> {
+                if (temp[0] != null) {
+                    temp[0].delete();
+                }
+            };
             RxHelper.execute(
                     RxHelper.fromCallable(() -> {
                         temp[0] = copyToCache(context, uri);
                         return temp[0];
                     }).flatMap(mService::importGroupsObserve),
                     result -> pinGroups(context, result),
-                    error -> MessageHelpers.showLongMessage(context, error.getMessage()),
-                    () -> {
-                        // Se borra siempre, haya salido bien o mal
-                        if (temp[0] != null) {
-                            temp[0].delete();
-                        }
-                    });
+                    error -> {
+                        deleteTemp.run();
+                        MessageHelpers.showLongMessage(context, error.getMessage());
+                    },
+                    deleteTemp);
         });
         return activity;
     }
