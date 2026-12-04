@@ -622,10 +622,6 @@ public class GeneralSettingsPresenter extends BasePresenter<Void> {
                 option -> mGeneralData.setSearchExitShortcut(option.isSelected() ? GeneralData.EXIT_DOUBLE_BACK : GeneralData.EXIT_SINGLE_BACK),
                 mGeneralData.getSearchExitShortcut() == GeneralData.EXIT_DOUBLE_BACK));
 
-        options.add(UiOptionItem.from(getContext().getString(R.string.return_to_launcher),
-                option -> mGeneralData.setReturnToLauncherEnabled(option.isSelected()),
-                mGeneralData.isReturnToLauncherEnabled()));
-
         options.add(UiOptionItem.from(getContext().getString(R.string.remember_position_subscriptions),
                 option -> mGeneralData.setRememberSubscriptionsPositionEnabled(option.isSelected()),
                 mGeneralData.isRememberSubscriptionsPositionEnabled()));
@@ -633,10 +629,6 @@ public class GeneralSettingsPresenter extends BasePresenter<Void> {
         options.add(UiOptionItem.from(getContext().getString(R.string.remember_position_pinned),
                 option -> mGeneralData.setRememberPinnedPositionEnabled(option.isSelected()),
                 mGeneralData.isRememberPinnedPositionEnabled()));
-
-        options.add(UiOptionItem.from(getContext().getString(R.string.select_channel_section),
-                option -> mGeneralData.setSelectChannelSectionEnabled(option.isSelected()),
-                mGeneralData.isSelectChannelSectionEnabled()));
 
         settingsPresenter.appendCheckedCategory(getContext().getString(R.string.player_other), options);
     }

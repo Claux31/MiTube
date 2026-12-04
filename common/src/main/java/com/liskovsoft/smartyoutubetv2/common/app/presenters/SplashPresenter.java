@@ -5,7 +5,6 @@ import android.content.Context;
 import android.content.Intent;
 
 import com.liskovsoft.mediaserviceinterfaces.oauth.Account;
-import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup;
 import com.liskovsoft.sharedutils.helpers.Helpers;
 import com.liskovsoft.sharedutils.helpers.MessageHelpers;
 import com.liskovsoft.sharedutils.mylogger.Log;
@@ -18,7 +17,6 @@ import com.liskovsoft.smartyoutubetv2.common.app.models.playback.service.VideoSt
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.base.BasePresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.dialogs.AccountSelectionPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.dialogs.BootDialogPresenter;
-import com.liskovsoft.smartyoutubetv2.common.app.views.BrowseView;
 import com.liskovsoft.smartyoutubetv2.common.app.views.SplashView;
 import com.liskovsoft.smartyoutubetv2.common.app.views.ViewManager;
 import com.liskovsoft.smartyoutubetv2.common.misc.GDriveBackupWorker;
@@ -44,7 +42,6 @@ public class SplashPresenter extends BasePresenter<SplashView> {
     private static boolean sRunOnce;
     private boolean mRunPerInstance;
     private final List<IntentProcessor> mIntentChain = new ArrayList<>();
-    private String mBridgePackageName;
     private final Runnable mRunBackgroundTasks = this::runBackgroundTasks;
     private final Runnable mCheckForUpdates = this::checkForUpdates;
 
@@ -186,10 +183,6 @@ public class SplashPresenter extends BasePresenter<SplashView> {
         }
     }
 
-    public String getBridgePackageName() {
-        return mBridgePackageName;
-    }
-
     private void initIntentChain() {
         mIntentChain.add(intent -> {
             String accountName = IntentExtractor.extractAccountName(intent);
@@ -280,40 +273,13 @@ public class SplashPresenter extends BasePresenter<SplashView> {
             return false;
         });
 
-        // NOTE: doesn't work very well. E.g. there's problems with focus or conflicts with 'boot to' section option.
-        mIntentChain.add(intent -> {
-            if (!GeneralData.instance(getContext()).isSelectChannelSectionEnabled()) {
-                return false;
-            }
-
-            int sectionId = -1;
-
-            // ATV channel icon clicked
-            if (IntentExtractor.isSubscriptionsUrl(intent)) {
-                sectionId = MediaGroup.TYPE_SUBSCRIPTIONS;
-            } else if (IntentExtractor.isHistoryUrl(intent)) {
-                sectionId = MediaGroup.TYPE_HISTORY;
-            } else if (IntentExtractor.isRecommendedUrl(intent)) {
-                sectionId = MediaGroup.TYPE_HOME;
-            }
-
-            if (sectionId != -1) {
-                getViewManager().startDefaultView(); // Nvidia Shield fix
-                BrowsePresenter.instance(getContext()).selectSection(sectionId);
-
-                return true;
-            }
-
-            return false;
-        });
-
         // Should come last
         mIntentChain.add(intent -> {
             ViewManager viewManager = getViewManager();
             viewManager.startDefaultView();
 
             // For debug purpose when using ATV bridge.
-            if (IntentExtractor.hasData(intent) && !IntentExtractor.isATVChannelUrl(intent) && !IntentExtractor.isRootUrl(intent)) {
+            if (IntentExtractor.hasData(intent) && !IntentExtractor.isRootUrl(intent)) {
                 MessageHelpers.showLongMessage(getContext(), String.format("Can't process intent: %s", Helpers.toString(intent)));
             }
 
@@ -322,14 +288,6 @@ public class SplashPresenter extends BasePresenter<SplashView> {
     }
 
     public void applyNewIntent(Intent intent) {
-        if (intent != null) {
-            String oldBridgeName = mBridgePackageName;
-            mBridgePackageName = intent.getStringExtra("bridge_package_name");
-            if (!Helpers.equals(oldBridgeName, mBridgePackageName)) {
-                updateBadgeIcon();
-            }
-        }
-
         for (IntentProcessor processor : mIntentChain) {
             if (processor.process(intent)) {
                 break;
@@ -389,17 +347,8 @@ public class SplashPresenter extends BasePresenter<SplashView> {
         ViewManager viewManager = getViewManager();
 
         boolean isRestartIntent = IntentExtractor.isRestartIntent(intent);
-        boolean isATVIntent = IntentExtractor.isATVIntent(intent);
-        boolean isExternalIntent = !isRestartIntent && !isATVIntent && !viewManager.isTopViewVisible();
+        boolean isExternalIntent = !isRestartIntent && !viewManager.isTopViewVisible();
 
-        viewManager.enablePlayerOnlyMode((isATVIntent && GeneralData.instance(getContext()).isReturnToLauncherEnabled()) || isExternalIntent);
-    }
-
-    private void updateBadgeIcon() {
-        BrowseView browseView = BrowsePresenter.instance(getContext()).getView();
-
-        if (browseView != null) {
-            browseView.updateBadge();
-        }
+        viewManager.enablePlayerOnlyMode(isExternalIntent);
     }
 }

@@ -3,7 +3,6 @@ package com.liskovsoft.smartyoutubetv2.common.utils;
 import android.content.Intent;
 import android.net.Uri;
 
-import com.liskovsoft.sharedutils.helpers.GlobalConstants;
 import com.liskovsoft.sharedutils.helpers.Helpers;
 import com.liskovsoft.sharedutils.querystringparser.UrlQueryString;
 import com.liskovsoft.sharedutils.querystringparser.UrlQueryStringFactory;
@@ -32,9 +31,6 @@ public class IntentExtractor {
     private static final String USER_KEY = "user";
     private static final String CHANNEL_ALT_KEY = "c";
     private static final String USER_URL = "/user/";
-    private static final String SUBSCRIPTIONS_URL = "https://www.youtube.com/tv#/zylon-surface?c=FEsubscriptions"; // last 'resume' param isn't parsed by intent and should be removed
-    private static final String HISTORY_URL = "https://www.youtube.com/tv#/zylon-surface?c=FEmy_youtube"; // last 'resume' param isn't parsed by intent and should be removed
-    private static final String RECOMMENDED_URL = "https://www.youtube.com/tv#/zylon-surface?c=default"; // last 'resume' param isn't parsed by intent and should be removed
     private static final String PLAYLIST_KEY = "list";
     private static final String VND_SCHEME = "vnd.youtube"; // vnd.youtube://8kKDjRmHp0g
     private static final Pattern timePattern = Pattern.compile("(\\d+)([A-Za-z]{0,2})");
@@ -117,7 +113,7 @@ public class IntentExtractor {
      * Data: https://www.youtube.com/channel/UCtDjOV5nk982w35AIdVDuNw
      */
     public static String extractChannelId(Intent intent) {
-        if (isEmptyIntent(intent) || isATVChannelUrl(intent)) {
+        if (isEmptyIntent(intent)) {
             return null;
         }
 
@@ -176,42 +172,6 @@ public class IntentExtractor {
 
     public static boolean hasData(Intent intent) {
         return intent != null && extractUri(intent) != null;
-    }
-
-    /**
-     * ATV: Channel icon url
-     */
-    public static boolean isATVChannelUrl(Intent intent) {
-        return intent != null
-                && extractUri(intent) != null
-                && Helpers.startsWithAny(extractUri(intent).toString(), SUBSCRIPTIONS_URL, HISTORY_URL, RECOMMENDED_URL);
-    }
-
-    /**
-     * ATV: Subscriptions icon url
-     */
-    public static boolean isSubscriptionsUrl(Intent intent) {
-        return intent != null
-                && extractUri(intent) != null
-                && Helpers.startsWith(extractUri(intent).toString(), SUBSCRIPTIONS_URL);
-    }
-
-    /**
-     * ATV: History icon url
-     */
-    public static boolean isHistoryUrl(Intent intent) {
-        return intent != null
-                && extractUri(intent) != null
-                && Helpers.startsWith(extractUri(intent).toString(), HISTORY_URL);
-    }
-
-    /**
-     * ATV: Recommended icon url
-     */
-    public static boolean isRecommendedUrl(Intent intent) {
-        return intent != null
-                && extractUri(intent) != null
-                && Helpers.startsWith(extractUri(intent).toString(), RECOMMENDED_URL);
     }
 
     public static boolean isRootUrl(Intent intent) {
@@ -349,9 +309,5 @@ public class IntentExtractor {
 
     public static boolean isIncognitoIntent(Intent intent) {
         return intent != null && intent.getBooleanExtra(INCOGNITO_INTENT, false);
-    }
-
-    public static boolean isATVIntent(Intent intent) {
-        return intent != null && intent.getBooleanExtra(GlobalConstants.ATV_INTENT, false);
     }
 }
