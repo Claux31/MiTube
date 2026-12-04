@@ -4,7 +4,6 @@ import android.content.Context;
 import android.database.ContentObserver;
 import android.os.Handler;
 import android.os.Looper;
-import android.view.KeyEvent;
 import androidx.annotation.Nullable;
 import com.liskovsoft.mediaserviceinterfaces.ServiceManager;
 import com.liskovsoft.mediaserviceinterfaces.RemoteControlService;
@@ -39,8 +38,6 @@ public class RemoteController extends BasePlayerController implements OnDataChan
     private Disposable mPostVolumeAction;
     private boolean mConnected;
     private long mNewVideoPositionMs;
-    private Disposable mActionDown;
-    private Disposable mActionUp;
     private ContentObserver mVolumeObserver;
     private long mVolumeSelfChangeMs;
 
@@ -466,46 +463,6 @@ public class RemoteController extends BasePlayerController implements OnDataChan
                 // Already connected
                 if (isConnectedBefore()) {
                     registerVolumeObserver();
-                }
-                break;
-            case Command.TYPE_DPAD:
-                int key = KeyEvent.KEYCODE_UNKNOWN;
-                boolean isLongAction = false;
-                switch (command.getKey()) {
-                    case Command.KEY_UP:
-                        key = KeyEvent.KEYCODE_DPAD_UP;
-                        break;
-                    case Command.KEY_DOWN:
-                        key = KeyEvent.KEYCODE_DPAD_DOWN;
-                        break;
-                    case Command.KEY_LEFT:
-                        key = KeyEvent.KEYCODE_DPAD_LEFT;
-                        isLongAction = true; // enable fast seeking
-                        break;
-                    case Command.KEY_RIGHT:
-                        key = KeyEvent.KEYCODE_DPAD_RIGHT;
-                        isLongAction = true; // enable fast seeking
-                        break;
-                    case Command.KEY_ENTER:
-                        key = KeyEvent.KEYCODE_DPAD_CENTER;
-                        break;
-                    case Command.KEY_BACK:
-                        key = KeyEvent.KEYCODE_BACK;
-                        break;
-                }
-                if (key != KeyEvent.KEYCODE_UNKNOWN) {
-                    RxHelper.disposeActions(mActionDown, mActionUp);
-
-                    final int resultKey = key;
-
-                    if (isLongAction) {
-                        mActionDown = RxHelper.runAsync(() ->
-                                Utils.sendKey(new KeyEvent(KeyEvent.ACTION_DOWN, resultKey)));
-                        mActionUp = RxHelper.runAsync(() ->
-                                Utils.sendKey(new KeyEvent(KeyEvent.ACTION_UP, resultKey)), 500);
-                    } else {
-                        mActionDown = RxHelper.runAsync(() -> Utils.sendKey(resultKey));
-                    }
                 }
                 break;
             case Command.TYPE_VOICE:

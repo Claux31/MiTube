@@ -30,7 +30,6 @@ import android.util.DisplayMetrics;
 import android.util.Patterns;
 import android.util.TypedValue;
 import android.view.Display;
-import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
@@ -997,10 +996,6 @@ public final class Helpers {
         for(int i = 0; i < index; i++) {
             myViewGroup.bringChildToFront(myViewGroup.getChildAt(i));
         }
-    }
-
-    public static KeyEvent newEvent(KeyEvent origin, int newKeyCode) {
-        return KeyHelpers.newEvent(origin, newKeyCode);
     }
 
     public static void enableScreensaver(Activity context) {

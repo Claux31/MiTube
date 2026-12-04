@@ -5,7 +5,6 @@ import android.app.Activity;
 import android.app.ActivityManager;
 import android.app.ActivityManager.RunningServiceInfo;
 import android.app.AlarmManager;
-import android.app.Instrumentation;
 import android.app.KeyguardManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
@@ -44,11 +43,9 @@ import android.text.style.ForegroundColorSpan;
 import android.text.style.ImageSpan;
 import android.text.style.StyleSpan;
 import android.text.style.URLSpan;
-import android.view.KeyEvent;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
-import android.view.inputmethod.BaseInputConnection;
 
 import androidx.annotation.NonNull;
 import androidx.browser.customtabs.CustomTabsIntent;
@@ -756,46 +753,6 @@ public class Utils {
                 MessageHelpers.showMessage(context, R.string.repeat_mode_none);
                 break;
         }
-    }
-
-    /**
-     * NOTE: Doesn't work in Android 13<br/>
-     * java.lang.SecurityException: Injecting input events requires the caller (or the source of the instrumentation, if any) to have the INJECT_EVENTS permission.
-     */
-    public static void sendKey(int key) {
-        if (VERSION.SDK_INT < 33) {
-            try {
-                Instrumentation instrumentation = new Instrumentation();
-                instrumentation.sendKeyDownUpSync(key);
-            } catch (SecurityException e) {
-                // Injecting to another application requires INJECT_EVENTS permission
-                e.printStackTrace();
-            }
-        }
-    }
-
-    /**
-     * NOTE: Doesn't work in Android 13<br/>
-     * java.lang.SecurityException: Injecting input events requires the caller (or the source of the instrumentation, if any) to have the INJECT_EVENTS permission.
-     */
-    public static void sendKey(KeyEvent keyEvent) {
-        if (VERSION.SDK_INT < 33) {
-            try {
-                Instrumentation instrumentation = new Instrumentation();
-                instrumentation.sendKeySync(keyEvent);
-            } catch (SecurityException e) {
-                // Injecting to another application requires INJECT_EVENTS permission
-                e.printStackTrace();
-            }
-        }
-    }
-
-    public static void sendKey(Activity activity, int keyCode) {
-        BaseInputConnection  inputConnection = new BaseInputConnection(activity.getWindow().getDecorView().getRootView(), true);
-        KeyEvent kd = new KeyEvent(KeyEvent.ACTION_DOWN, keyCode);
-        KeyEvent ku = new KeyEvent(KeyEvent.ACTION_UP, keyCode);
-        inputConnection.sendKeyEvent(kd);
-        inputConnection.sendKeyEvent(ku);
     }
 
     public static void showNotCompatibleMessage(Context context, int msgResId) {
