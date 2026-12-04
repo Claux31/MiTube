@@ -98,7 +98,6 @@ dependencies {
 
     implementation 'com.jakewharton:process-phoenix:' + phoenixVersion
 
-    implementation project(':leanbackassistant')
 
     implementation project(':appupdatechecker2')
 

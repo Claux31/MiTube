@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Ids que antes llegaban de leanback vía :leanbackassistant. Se declaran aquí para que :common
+         compile sin Leanback; en TV se fusionan con los de leanback (mismo nombre, sin conflicto). -->
+    <item name="lb_control_closed_captioning" type="id"/>
+    <item name="lb_control_high_quality" type="id"/>
+</resources>

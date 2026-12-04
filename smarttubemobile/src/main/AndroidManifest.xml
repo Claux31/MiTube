@@ -12,7 +12,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
-    <!-- Permisos de arranque y de TV que traen :common y :leanbackassistant; no se usan en el móvil -->
+    <!-- Permisos de arranque y de TV que traen :common; no se usan en el móvil -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" tools:node="remove" />
     <uses-permission android:name="android.permission.QUICKBOOT_POWERON" tools:node="remove" />
     <uses-permission android:name="com.android.providers.tv.permission.READ_EPG_DATA" tools:node="remove" />
@@ -84,18 +84,6 @@
         <!-- Sin arranque automático: se quita el receptor de :common (BOOT_COMPLETED, SCREEN_ON, etc.) -->
         <receiver
             android:name="com.liskovsoft.smartyoutubetv2.common.misc.RemoteControlReceiver"
-            tools:node="remove" />
-
-        <!-- :leanbackassistant = integración con el inicio de Android TV (canales y búsqueda global). No aplica al móvil. -->
-        <!-- El proveedor además declara la autoridad fija "org.smarttube", que chocaría con la app de TV en el mismo equipo. -->
-        <receiver
-            android:name="com.liskovsoft.leanbackassistant.channels.UpdateChannelsReceiver"
-            tools:node="remove" />
-        <activity
-            android:name="com.liskovsoft.leanbackassistant.search.SearchableActivity"
-            tools:node="remove" />
-        <provider
-            android:name="com.liskovsoft.leanbackassistant.search.VideoContentProvider"
             tools:node="remove" />
 
         <!-- Pantalla provisional de la Fase 1. En la Fase 2 se reemplaza por la pantalla de arranque real. -->
