@@ -1,6 +1,5 @@
 package com.liskovsoft.smartyoutubetv2.common.exoplayer.versions.renderer;
 
-import android.annotation.TargetApi;
 import android.content.Context;
 import android.media.MediaCodec;
 import android.os.Handler;
@@ -42,7 +41,6 @@ public class TweaksMediaCodecVideoRenderer extends DebugInfoMediaCodecVideoRende
     //}
 
     // EXO: 2.10, 2.11, 2.12
-    @TargetApi(21)
     protected void renderOutputBufferV21(
             MediaCodec codec, int index, long presentationTimeUs, long releaseTimeNs) {
         // Fix frame drops on SurfaceView

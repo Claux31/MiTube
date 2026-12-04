@@ -114,7 +114,7 @@ public class BackupAndRestoreHelper implements OnResult {
      * archives through this API, so the backup file may not appear in the picker.
      */
     public void importAppMediaFolder(Runnable onSuccess) {
-        if (VERSION.SDK_INT < 19 || onSuccess == null) {
+        if (onSuccess == null) {
             return;
         }
 

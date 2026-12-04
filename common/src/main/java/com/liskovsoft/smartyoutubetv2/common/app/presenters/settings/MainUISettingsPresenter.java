@@ -1,7 +1,6 @@
 package com.liskovsoft.smartyoutubetv2.common.app.presenters.settings;
 
 import android.content.Context;
-import android.os.Build;
 import com.liskovsoft.sharedutils.helpers.Helpers;
 import com.liskovsoft.sharedutils.helpers.MessageHelpers;
 import com.liskovsoft.smartyoutubetv2.common.R;
@@ -50,9 +49,7 @@ public class MainUISettingsPresenter extends BasePresenter<Void> {
 
         appendTopButtonsCategory(settingsPresenter);
         appendColorScheme(settingsPresenter);
-        if (Build.VERSION.SDK_INT > 19) {
-            appendCardTextScrollSpeed(settingsPresenter);
-        }
+        appendCardTextScrollSpeed(settingsPresenter);
         appendCardPreviews(settingsPresenter);
         appendCardStyle(settingsPresenter);
         appendThumbSource(settingsPresenter);
@@ -60,9 +57,7 @@ public class MainUISettingsPresenter extends BasePresenter<Void> {
         appendChannelSortingCategory(settingsPresenter);
         //appendPlaylistsCategoryStyle(settingsPresenter);
         appendScaleUI(settingsPresenter);
-        if (Build.VERSION.SDK_INT > 19) {
-            appendVideoGridScale(settingsPresenter);
-        }
+        appendVideoGridScale(settingsPresenter);
         //appendTimeFormatCategory(settingsPresenter);
         appendMiscCategory(settingsPresenter);
 
@@ -153,9 +148,7 @@ public class MainUISettingsPresenter extends BasePresenter<Void> {
         
         options.add(multilineTitle);
         options.add(multilineSubtitle);
-        if (Build.VERSION.SDK_INT > 19) {
-            options.add(autoScrolledTitle);
-        }
+        options.add(autoScrolledTitle);
         options.add(unlocalizedTitle);
         options.add(roundedCardCorners);
 

@@ -1,12 +1,10 @@
 package com.liskovsoft.smartyoutubetv2.common.autoframerate.internal;
 
 import android.annotation.SuppressLint;
-import android.annotation.TargetApi;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
-import android.graphics.Point;
 import android.hardware.display.DisplayManager;
 import android.os.Build;
 import android.os.Handler;
@@ -178,7 +176,6 @@ public class UhdHelper {
         /**
          * Removal of message and unregistering receiver after mode set is done.
          */
-        @TargetApi(17)
         private void doPostModeSetCleanup() {
             if (currentOverlayStatus != OVERLAY_STATE_DISMISSED) {
                 Log.i(TAG, "Tearing down the overlay Post mode switch attempt.");
@@ -308,7 +305,6 @@ public class UhdHelper {
      *
      * @return {@link Display Display}
      */
-    @TargetApi(17)
     private Display getCurrentDisplay() {
         if (mContext == null) return null;
         Display[] displays = mDisplayManager.getDisplays();
@@ -338,7 +334,6 @@ public class UhdHelper {
      *                            by the platform.
      * @param allowOverlayDisplay Flag request to allow display overlay on applicable device.
      */
-    @TargetApi(17)
     public void setPreferredDisplayModeId(Window targetWindow, int modeId, boolean allowOverlayDisplay) {
         if (modeId == 0) { // mode is not set
             return;
@@ -528,32 +523,17 @@ public class UhdHelper {
     }
 
     public static Mode getCurrentMode(Context context) {
-        if (Build.VERSION.SDK_INT < 23) {
-            WindowManager wm = (WindowManager) context.getApplicationContext().getSystemService(Context.WINDOW_SERVICE); // the results will be higher than using the activity context object or the getWindowManager() shortcut
-            Display display = wm.getDefaultDisplay();
+        Display display = getCurrentDisplay(context);
 
-            if (display == null) {
-                return null;
-            }
-
-            Point size = new Point();
-            display.getSize(size);
-
-            return new Mode(0, size.x, size.y, display.getRefreshRate());
-        } else {
-            Display display = getCurrentDisplay(context);
-
-            if (display == null) {
-                return null;
-            }
-
-            Display.Mode mode = display.getMode();
-
-            return new Mode(mode.getModeId(), mode.getPhysicalWidth(), mode.getPhysicalHeight(), mode.getRefreshRate());
+        if (display == null) {
+            return null;
         }
+
+        Display.Mode mode = display.getMode();
+
+        return new Mode(mode.getModeId(), mode.getPhysicalWidth(), mode.getPhysicalHeight(), mode.getRefreshRate());
     }
 
-    @TargetApi(17)
     private static Display getCurrentDisplay(Context context) {
         DisplayManager displayManager = (DisplayManager) context.getSystemService(Context.DISPLAY_SERVICE);
         if (displayManager == null)

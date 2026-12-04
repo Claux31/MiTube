@@ -1,7 +1,6 @@
 package com.liskovsoft.smartyoutubetv2.common.misc;
 
 import android.content.Context;
-import android.os.Build.VERSION;
 
 import androidx.annotation.NonNull;
 import androidx.work.ExistingPeriodicWorkPolicy;
@@ -41,10 +40,6 @@ public class LocalDriveBackupWorker extends Worker {
     }
 
     private static void scheduleReal(Context context) {
-        if (VERSION.SDK_INT < 23) {
-            return;
-        }
-
         SafeWorkManager workManager = SafeWorkManager.getInstance(context);
 
         // https://stackoverflow.com/questions/50943056/avoiding-duplicating-periodicworkrequest-from-workmanager
@@ -66,10 +61,6 @@ public class LocalDriveBackupWorker extends Worker {
     }
 
     public static void cancel(Context context) {
-        if (VERSION.SDK_INT < 23) {
-            return;
-        }
-
         Log.d(TAG, "Unregistering worker job...");
 
         SafeWorkManager workManager = SafeWorkManager.getInstance(context);

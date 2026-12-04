@@ -4,14 +4,11 @@ import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.Intent;
 import android.net.ProxyInfo;
-import android.os.Build;
 import android.os.Parcelable;
 import android.util.ArrayMap;
-import androidx.annotation.RequiresApi;
 import com.liskovsoft.sharedutils.mylogger.Log;
 import com.liskovsoft.smartyoutubetv2.common.prefs.AppPrefs;
 
-import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -20,7 +17,6 @@ import java.net.PasswordAuthentication;
 import java.net.URISyntaxException;
 import java.util.Locale;
 
-import com.liskovsoft.smartyoutubetv2.common.BuildConfig;
 
 /**
  * Manages web proxy settings, to enable web view and http client using web proxy.
@@ -53,7 +49,6 @@ public class ProxyManager {
      * Get the string representation of current proxy settings.
      * @return String representation of current proxy settings.
      */
-    @RequiresApi(api = Build.VERSION_CODES.KITKAT)
     public String getProxyUriString() {
         if (mProxy == null || mProxy.type() == Proxy.Type.DIRECT) {
             return "";
@@ -82,7 +77,6 @@ public class ProxyManager {
      * Check if proxy setting is configured and is being used by app.
      * @return Whether the proxy is being used, i.e. system properties are configured according to proxy settings.
      */
-    @RequiresApi(api = Build.VERSION_CODES.KITKAT)
     public boolean isProxyConfigured() {
         if (mProxy == null || mProxy.type() == Proxy.Type.DIRECT) {
             return System.getProperty("http.proxyHost") == null
@@ -109,7 +103,6 @@ public class ProxyManager {
         return mProxy;
     }
 
-    @RequiresApi(api = Build.VERSION_CODES.KITKAT)
     public String getProxyHost() {
         return mProxy == null ? "" : ((PasswdInetSocketAddress) mProxy.address()).getHostString();
     }
@@ -161,7 +154,6 @@ public class ProxyManager {
      * @param proxy Specify new proxy settings, if null, current proxy setting will be saved.
      * @param enable Set proxy enabled/disabled.
      */
-    @RequiresApi(api = Build.VERSION_CODES.KITKAT)
     public void saveProxyInfoToPrefs(Proxy proxy, boolean enable) {
         if (proxy != null)
             mProxy = new Proxy(proxy.type(), proxy.address());
@@ -182,7 +174,6 @@ public class ProxyManager {
      *
      * Note: this may NOT work in future if Android's internal implementation changes.
      */
-    @RequiresApi(api = Build.VERSION_CODES.KITKAT)
     protected Object createProxyChangeInfo(PasswdInetSocketAddress proxyAddr) throws
             ClassNotFoundException,
             NoSuchMethodException,
@@ -190,15 +181,7 @@ public class ProxyManager {
             InvocationTargetException,
             InstantiationException
     {
-        if (Build.VERSION.SDK_INT < 21) {
-            // https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-4.4.4_r2.0.1/core/java/android/net/ProxyProperties.java#65
-            @SuppressLint("PrivateApi") Class<?> proxyPropClazz = Class.forName("android.net.ProxyProperties");
-            Constructor proxyPropCtor = proxyPropClazz.getDeclaredConstructor(String.class, String.class, String[].class);
-            return proxyPropCtor.newInstance(proxyAddr.getHostString(), Integer.toString(proxyAddr.getPort()), null);
-        }
-        else {
-            return ProxyInfo.buildDirectProxy(proxyAddr.getHostString(), proxyAddr.getPort());
-        }
+        return ProxyInfo.buildDirectProxy(proxyAddr.getHostString(), proxyAddr.getPort());
     }
 
     /**
@@ -212,7 +195,6 @@ public class ProxyManager {
      *
      * @return true if proxy is successfully enabled/disabled, otherwise false.
      */
-    @RequiresApi(api = Build.VERSION_CODES.KITKAT)
     private boolean setWebProxyAPI19Plus() throws
             NoSuchFieldException,
             IllegalAccessException,
@@ -221,9 +203,6 @@ public class ProxyManager {
             InvocationTargetException,
             ClassNotFoundException
     {
-        if (BuildConfig.DEBUG && Build.VERSION.SDK_INT < 19) {
-            throw new AssertionError("API level must >= 19");
-        }
         Proxy proxy = isProxyEnabled() && mProxy != null ? mProxy : Proxy.NO_PROXY;
         Context appContext = mContext.getApplicationContext();
         PasswdInetSocketAddress proxyAddr = (PasswdInetSocketAddress) proxy.address();
@@ -334,6 +313,6 @@ public class ProxyManager {
     }
 
     public boolean isProxySupported() {
-        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT;
+        return true;
     }
 }

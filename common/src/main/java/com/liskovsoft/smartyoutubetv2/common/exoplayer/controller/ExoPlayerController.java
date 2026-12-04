@@ -1,8 +1,6 @@
 package com.liskovsoft.smartyoutubetv2.common.exoplayer.controller;
 
 import android.content.Context;
-import android.os.Build;
-import android.os.Build.VERSION;
 
 import com.google.android.exoplayer2.C;
 import com.google.android.exoplayer2.ExoPlaybackException;
@@ -295,9 +293,7 @@ public class ExoPlayerController implements Player.EventListener, LiveStateProvi
 
         if (mContext != null && trackSelector != null && PlayerTweaksData.instance(mContext).isTunneledPlaybackEnabled()) {
             // Enable tunneling if supported by the current media and device configuration.
-            if (VERSION.SDK_INT >= 21) {
-                trackSelector.setParameters(trackSelector.buildUponParameters().setTunnelingAudioSessionId(C.generateAudioSessionIdV21(mContext)));
-            }
+            trackSelector.setParameters(trackSelector.buildUponParameters().setTunnelingAudioSessionId(C.generateAudioSessionIdV21(mContext)));
         }
     }
     
@@ -557,7 +553,7 @@ public class ExoPlayerController implements Player.EventListener, LiveStateProvi
 
         // 5.1 audio cannot be boosted (format isn't supported error)
         // also, other 2.0 tracks in 5.1 group is already too loud. so cancel them too.
-        if (volume > 1f && !contains51Audio() && Build.VERSION.SDK_INT >= 19) {
+        if (volume > 1f && !contains51Audio()) {
             mVolumeBooster = new VolumeBooster(true, volume, null);
             mPlayer.addAudioListener(mVolumeBooster);
         }

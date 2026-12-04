@@ -2,7 +2,6 @@ package com.liskovsoft.smartyoutubetv2.common.prefs;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
-import android.os.Build.VERSION;
 import com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment;
 import com.liskovsoft.sharedutils.helpers.Helpers;
 import com.liskovsoft.sharedutils.prefs.GlobalPreferences;
@@ -247,7 +246,7 @@ public class SponsorBlockData {
 
         String[] split = Helpers.splitData(data);
 
-        mIsSponsorBlockEnabled = Helpers.parseBoolean(split, 0, VERSION.SDK_INT > 19); // Android 4 may have memory problems
+        mIsSponsorBlockEnabled = Helpers.parseBoolean(split, 0, true);
         // categories: index 2
         // don't skip segment
         // colorMarkers: index 4

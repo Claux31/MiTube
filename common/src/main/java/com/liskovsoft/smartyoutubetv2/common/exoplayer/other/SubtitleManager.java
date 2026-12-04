@@ -3,13 +3,11 @@ package com.liskovsoft.smartyoutubetv2.common.exoplayer.other;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
-import android.os.Build.VERSION;
 import android.util.TypedValue;
 import android.view.View;
 import android.view.accessibility.CaptioningManager;
 import android.view.accessibility.CaptioningManager.CaptionStyle;
 
-import androidx.annotation.RequiresApi;
 import androidx.core.content.ContextCompat;
 import com.google.android.exoplayer2.text.CaptionStyleCompat;
 import com.google.android.exoplayer2.text.Cue;
@@ -136,9 +134,7 @@ public class SubtitleManager implements TextOutput, OnDataChange {
             SubtitleStyle subtitleStyle = getSubtitleStyle();
 
             if (subtitleStyle.isSystem()) {
-                if (VERSION.SDK_INT >= 19) {
-                    applySystemStyle();
-                }
+                applySystemStyle();
             } else {
                 applyStyle(subtitleStyle);
             }
@@ -163,7 +159,6 @@ public class SubtitleManager implements TextOutput, OnDataChange {
         mSubtitleView.setFixedTextSize(TypedValue.COMPLEX_UNIT_PX, textSize);
     }
 
-    @RequiresApi(19)
     private void applySystemStyle() {
         CaptioningManager captioningManager =
                 (CaptioningManager) mContext.getSystemService(Context.CAPTIONING_SERVICE);
@@ -173,7 +168,7 @@ public class SubtitleManager implements TextOutput, OnDataChange {
 
             CaptionStyleCompat style =
                     new CaptionStyleCompat(userStyle.foregroundColor,
-                            userStyle.backgroundColor, VERSION.SDK_INT >= 21 ? userStyle.windowColor : Color.TRANSPARENT,
+                            userStyle.backgroundColor, userStyle.windowColor,
                             userStyle.edgeType,
                             userStyle.edgeColor, userStyle.getTypeface());
             mSubtitleView.setStyle(style);

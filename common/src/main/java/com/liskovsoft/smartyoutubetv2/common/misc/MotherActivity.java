@@ -436,7 +436,7 @@ public class MotherActivity extends FragmentActivity {
     }
 
     private void initEdgeSlide() {
-        if (VERSION.SDK_INT < 21 || !Helpers.isTouchSupported(this) || Utils.isSystemGestureArrowEnabled(this)) {
+        if (!Helpers.isTouchSupported(this) || Utils.isSystemGestureArrowEnabled(this)) {
             return;
         }
 

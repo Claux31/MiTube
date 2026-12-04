@@ -242,7 +242,7 @@ public class Utils {
     }
 
     public static void updateRemoteControlService(Context context) {
-        if (context == null || VERSION.SDK_INT <= 19) { // Eltex NPE fix
+        if (context == null) { // Eltex NPE fix
             return;
         }
 
@@ -586,10 +586,6 @@ public class Utils {
      * NOTE: Android 5.1: Italic cause crashes with Arabic fonts
      */
     public static CharSequence italic(CharSequence string) {
-        if (Build.VERSION.SDK_INT <= 22) {
-            return string;
-        }
-
         SpannableString spannable = new SpannableString(string);
         spannable.setSpan(new StyleSpan(Typeface.ITALIC), 0, spannable.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
         return spannable;
@@ -683,10 +679,8 @@ public class Utils {
 
         int flags = PendingIntent.FLAG_UPDATE_CURRENT;
 
-        if (Build.VERSION.SDK_INT >= 23) {
-            // IllegalArgumentException fix: Targeting S+ (version 31 and above) requires that one of FLAG_IMMUTABLE...
-            flags |= PendingIntent.FLAG_IMMUTABLE;
-        }
+        // IllegalArgumentException fix: Targeting S+ (version 31 and above) requires that one of FLAG_IMMUTABLE...
+        flags |= PendingIntent.FLAG_IMMUTABLE;
 
         Intent targetIntent = new Intent(context, activityCls);
         PendingIntent contentIntent = PendingIntent.getActivity(context, 0, targetIntent, flags);
@@ -844,11 +838,7 @@ public class Utils {
 
         PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
         
-        if (Build.VERSION.SDK_INT < 20) {
-            return !pm.isScreenOn();
-        } else {
-            return !pm.isInteractive();
-        }
+        return !pm.isInteractive();
     }
 
     public static int getColor(Context context, int colorResId, int dimPercents) {
@@ -1009,10 +999,8 @@ public class Utils {
         Intent mStartActivity = new Intent(context, rootActivity);
         int mPendingIntentId = 123456;
         int flags = PendingIntent.FLAG_CANCEL_CURRENT;
-        if (Build.VERSION.SDK_INT >= 23) {
-            // IllegalArgumentException fix: Targeting S+ (version 31 and above) requires that one of FLAG_IMMUTABLE...
-            flags |= PendingIntent.FLAG_IMMUTABLE;
-        }
+        // IllegalArgumentException fix: Targeting S+ (version 31 and above) requires that one of FLAG_IMMUTABLE...
+        flags |= PendingIntent.FLAG_IMMUTABLE;
         PendingIntent mPendingIntent = PendingIntent.getActivity(context, mPendingIntentId, mStartActivity, flags);
         AlarmManager mgr = (AlarmManager)context.getSystemService(Context.ALARM_SERVICE);
         mgr.set(AlarmManager.RTC, System.currentTimeMillis() + 100, mPendingIntent);

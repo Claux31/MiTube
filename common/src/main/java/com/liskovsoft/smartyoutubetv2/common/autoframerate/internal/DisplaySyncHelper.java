@@ -2,7 +2,6 @@ package com.liskovsoft.smartyoutubetv2.common.autoframerate.internal;
 
 import android.content.Context;
 import android.os.Build;
-import android.os.Build.VERSION;
 import android.view.Window;
 import com.liskovsoft.sharedutils.mylogger.Log;
 import com.liskovsoft.smartyoutubetv2.common.autoframerate.internal.DisplayHolder.Mode;
@@ -280,9 +279,7 @@ public class DisplaySyncHelper implements UhdHelperListener {
         if (mModeLength == -1) {
             Mode[] supportedModes = null;
 
-            if (VERSION.SDK_INT >= 21) {
-                supportedModes = getUhdHelper().getSupportedModes();
-            }
+            supportedModes = getUhdHelper().getSupportedModes();
 
             mModeLength = supportedModes == null ? 0 : supportedModes.length;
         }
@@ -296,20 +293,6 @@ public class DisplaySyncHelper implements UhdHelperListener {
      */
     public static boolean supportsDisplayModeChange() {
         boolean supportedDevice = true;
-
-        //We fail for following conditions
-        if(VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {
-            supportedDevice = false;
-        } else {
-            switch (VERSION.SDK_INT) {
-                case Build.VERSION_CODES.LOLLIPOP:
-                case Build.VERSION_CODES.LOLLIPOP_MR1:
-                    if (!isAmazonFireTVDevice()) {
-                        supportedDevice = false;
-                    }
-                    break;
-            }
-        }
 
         if (!supportedDevice) {
             Log.i(TAG, "Device doesn't support display mode change");

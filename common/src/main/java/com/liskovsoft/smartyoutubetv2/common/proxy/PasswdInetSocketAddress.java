@@ -1,6 +1,5 @@
 package com.liskovsoft.smartyoutubetv2.common.proxy;
 
-import androidx.annotation.RequiresApi;
 
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
@@ -20,7 +19,6 @@ public class PasswdInetSocketAddress extends SocketAddress {
         return new PasswdInetSocketAddress(checkHost(host), checkPort(port), username, password);
     }
 
-    @RequiresApi(api = 19)
     public String getHostString() {
         return mInetSocketAddress.getHostString();
     }

@@ -1,7 +1,6 @@
 package com.liskovsoft.smartyoutubetv2.common.proxy;
 
 import android.content.Context;
-import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.LayoutInflater;
@@ -11,7 +10,6 @@ import android.widget.RadioGroup;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
-import androidx.annotation.RequiresApi;
 import androidx.appcompat.app.AlertDialog;
 import com.liskovsoft.sharedutils.helpers.Helpers;
 import com.liskovsoft.sharedutils.helpers.KeyHelpers;
@@ -109,13 +107,11 @@ public class WebProxyDialog {
         return new Proxy(proxyType, PasswdInetSocketAddress.createUnresolved(proxyHost, proxyPort, proxyUser, proxyPassword));
     }
 
-    @RequiresApi(19)
     protected void testProxyConnections() {
         // Run async to avoid NetworkOnMainThreadException in OkHttpCommons.setupProxy
         RxHelper.runAsync(this::testProxyConnectionsInt);
     }
 
-    @RequiresApi(19)
     private void testProxyConnectionsInt() {
         Proxy proxy;
         try {
@@ -164,7 +160,6 @@ public class WebProxyDialog {
         }
     }
 
-    @RequiresApi(api = Build.VERSION_CODES.KITKAT)
     protected void showProxyConfigDialog() {
         AlertDialog.Builder builder = new AlertDialog.Builder(mContext, R.style.AppDialog);
         LayoutInflater inflater = LayoutInflater.from(mContext);

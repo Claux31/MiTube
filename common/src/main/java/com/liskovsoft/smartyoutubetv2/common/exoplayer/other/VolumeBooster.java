@@ -1,10 +1,8 @@
 package com.liskovsoft.smartyoutubetv2.common.exoplayer.other;
 
 import android.media.audiofx.LoudnessEnhancer;
-import android.os.Build.VERSION;
 
 import androidx.annotation.Nullable;
-import androidx.annotation.RequiresApi;
 
 import com.google.android.exoplayer2.SimpleExoPlayer;
 import com.google.android.exoplayer2.audio.AudioListener;
@@ -32,7 +30,7 @@ public class VolumeBooster implements AudioListener, TickleListener {
 
     @Override
     public void onAudioSessionId(int audioSessionId) {
-        if (VERSION.SDK_INT < 19 || mVolume <= 1) {
+        if (mVolume <= 1) {
             return;
         }
 
@@ -82,7 +80,6 @@ public class VolumeBooster implements AudioListener, TickleListener {
      * sessions and never recovers. Re-applying the target gain triggers <br/>
      * EFFECT_CMD_SET_PARAM -> LE_reset() -> Initialize(), which resets compressor_gain_ to 1.0f.
      */
-    @RequiresApi(19)
     @Override
     public void onTickle() {
         if (++mTickleCount > DRIFT_FIX_INTERVAL_MINUTES && mBooster != null && mIsSupported) {

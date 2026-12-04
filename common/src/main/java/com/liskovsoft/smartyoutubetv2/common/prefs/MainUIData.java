@@ -2,7 +2,6 @@ package com.liskovsoft.smartyoutubetv2.common.prefs;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
-import android.os.Build;
 
 import com.liskovsoft.sharedutils.helpers.Helpers;
 import com.liskovsoft.smartyoutubetv2.common.R;
@@ -181,8 +180,7 @@ public class MainUIData extends DataChangeBase implements ProfileChangeListener 
     }
 
     public float getVideoGridScale() {
-        // Fixing the bug with chaotic cards positioning on Android 4.4 devices.
-        return Build.VERSION.SDK_INT <= 19 ? 1.2f : mVideoGridScale;
+        return mVideoGridScale;
     }
 
     public void setVideoGridScale(float scale) {
