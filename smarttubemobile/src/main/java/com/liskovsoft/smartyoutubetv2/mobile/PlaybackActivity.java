@@ -54,7 +54,6 @@ import com.liskovsoft.smartyoutubetv2.common.app.views.PlaybackView;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.controller.ExoPlayerController;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.other.ExoPlayerInitializer;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.FormatItem;
-import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.track.SubtitleTrack;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.versions.renderer.CustomOverridesRenderersFactory;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.versions.selector.RestoreTrackSelector;
 
@@ -903,9 +902,8 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
     };
 
     /**
-     * Toque en CC: apaga los subtítulos, o los prende con el último idioma usado (PlayerData) y, si no hay,
-     * el primero disponible (mejor uno manual que uno autogenerado). No se usa PlayerUIController.onSubtitleClicked
-     * porque la primera vez abre el diálogo de TV.
+     * Toque en CC: apaga los subtítulos o los prende según {@link #pickSubtitle}. No se usa
+     * PlayerUIController.onSubtitleClicked porque la primera vez abre el diálogo de TV.
      */
     private void toggleSubtitles() {
         List<FormatItem> formats = getSubtitleFormats();
@@ -926,27 +924,7 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
                 }
             }
         } else {
-            for (FormatItem last : PlayerData.instance(this).getLastSubtitleFormats()) {
-                if (!last.isDefault() && formats.contains(last)) {
-                    target = formats.get(formats.indexOf(last));
-                    break;
-                }
-            }
-            // Sin historial: el idioma del teléfono; si no hay, el primero que no sea autogenerado; si no, el primero
-            if (target == null) {
-                for (FormatItem item : formats) {
-                    if (item.isDefault()) {
-                        continue;
-                    }
-                    if (PlayerSettingsSheet.isDeviceLanguage(item)) {
-                        target = item;
-                        break;
-                    }
-                    if (target == null || (SubtitleTrack.isAuto(target.getLanguage()) && !SubtitleTrack.isAuto(item.getLanguage()))) {
-                        target = item;
-                    }
-                }
-            }
+            target = pickSubtitle(formats);
         }
 
         if (target == null) {
@@ -956,6 +934,79 @@ public class PlaybackActivity extends MobileActivity implements PlaybackView {
         setFormat(target);
         PlayerData.instance(this).setFormat(target);
         updateCcButton(!target.isDefault());
+    }
+
+    /**
+     * Qué subtítulo prender: (a) el del idioma del teléfono (manual antes que autogenerado/traducido), (b) el del
+     * historial de PlayerData, (c) el idioma original del video (la pista de audio «original»), (d) el primero manual.
+     * Los idiomas se comparan por código base (es, es-419, es-US son es).
+     */
+    private FormatItem pickSubtitle(List<FormatItem> formats) {
+        FormatItem deviceAuto = null;
+        for (FormatItem item : formats) {
+            if (item.isDefault() || !PlayerSettingsSheet.isDeviceLanguage(item)) {
+                continue;
+            }
+            if (!PlayerSettingsSheet.isAutoSubtitle(item)) {
+                return item;
+            }
+            if (deviceAuto == null) {
+                deviceAuto = item;
+            }
+        }
+        if (deviceAuto != null) {
+            return deviceAuto;
+        }
+
+        for (FormatItem last : PlayerData.instance(this).getLastSubtitleFormats()) {
+            if (!last.isDefault() && formats.contains(last)) {
+                return formats.get(formats.indexOf(last));
+            }
+        }
+
+        String original = originalLanguage();
+        FormatItem firstManual = null;
+        FormatItem first = null;
+        FormatItem originalAuto = null;
+        for (FormatItem item : formats) {
+            if (item.isDefault()) {
+                continue;
+            }
+            boolean auto = PlayerSettingsSheet.isAutoSubtitle(item);
+            if (original != null && original.equals(PlayerSettingsSheet.baseLanguage(item.getLanguage()))) {
+                if (!auto) {
+                    return item;
+                }
+                if (originalAuto == null) {
+                    originalAuto = item;
+                }
+            }
+            if (first == null) {
+                first = item;
+            }
+            if (firstManual == null && !auto) {
+                firstManual = item;
+            }
+        }
+        if (originalAuto != null) {
+            return originalAuto;
+        }
+        return firstManual != null ? firstManual : first;
+    }
+
+    /** Idioma base de la pista de audio original del video (si no hay marcada, la que suena); null si no se sabe. */
+    private String originalLanguage() {
+        List<FormatItem> audio = getAudioFormats();
+        if (audio != null) {
+            for (FormatItem item : audio) {
+                String lang = item.getLanguage();
+                if (lang != null && lang.contains("(original)")) {
+                    return PlayerSettingsSheet.baseLanguage(lang);
+                }
+            }
+        }
+        FormatItem current = getAudioFormat();
+        return current != null ? PlayerSettingsSheet.baseLanguage(current.getLanguage()) : null;
     }
 
     /** Relee el subtítulo activo (tras cambiarlo desde la tuerca). */

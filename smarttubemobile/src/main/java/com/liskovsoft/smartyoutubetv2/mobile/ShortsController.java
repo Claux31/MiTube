@@ -193,7 +193,9 @@ class ShortsController {
         mActive = true;
         mRoot.setBackgroundColor(Color.BLACK);
         mSavedResizeMode = mPlayerView.getResizeMode();
-        mPlayerView.setResizeMode(com.google.android.exoplayer2.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT);
+        // ZOOM y no FIT: el Short vertical (9:16) es más ancho que la pantalla alta y con FIT quedan franjas negras
+        // arriba y abajo (~130 px); así llena el alto y recorta un poco los lados, como la app de YouTube
+        mPlayerView.setResizeMode(com.google.android.exoplayer2.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM);
         mPlayerView.setUseController(false);
         mFullscreenButton.setVisibility(View.GONE);
         applyLayout();

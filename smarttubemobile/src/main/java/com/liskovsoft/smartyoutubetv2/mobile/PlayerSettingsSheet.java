@@ -18,7 +18,9 @@ import com.google.android.exoplayer2.Format;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.controllers.HQDialogController;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.manager.PlayerConstants;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.FormatItem;
+import com.liskovsoft.sharedutils.helpers.Helpers;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.TrackSelectorUtil;
+import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.track.SubtitleTrack;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerTweaksData;
 import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
@@ -173,14 +175,96 @@ class PlayerSettingsSheet {
         showOptions(R.string.player_speed, options);
     }
 
+    /** Nombre de idioma (inglés, del teléfono o nativo, en minúsculas) -> código base; se arma una vez, al primer uso. */
+    private static Map<String, String> sLanguageNames;
+
+    private static synchronized Map<String, String> languageNames() {
+        if (sLanguageNames == null) {
+            Map<String, String> names = new HashMap<>();
+            Locale device = Locale.getDefault();
+            for (Locale locale : Locale.getAvailableLocales()) {
+                String code = locale.getLanguage();
+                if (code.isEmpty()) {
+                    continue;
+                }
+                names.putIfAbsent(locale.getDisplayLanguage(Locale.ENGLISH).toLowerCase(Locale.ROOT), code);
+                names.putIfAbsent(locale.getDisplayLanguage(device).toLowerCase(Locale.ROOT), code);
+                names.putIfAbsent(locale.getDisplayLanguage(locale).toLowerCase(Locale.ROOT), code);
+            }
+            sLanguageNames = names;
+        }
+        return sLanguageNames;
+    }
+
     /**
-     * Los subtítulos de common vienen en orden alfabético (decenas de idiomas traducidos): el del idioma del teléfono
-     * se sube al principio, justo tras «Desactivados».
+     * Código de idioma base (es, en, de...) de un subtítulo o pista de audio. Common entrega el idioma como nombre
+     * («Spanish», «Spanish (Latin America)», «German*» si es autogenerado/traducido) y el audio como código
+     * («es-us (original)»): se recorta lo que sobra y se resuelve contra los nombres de los locales del sistema.
+     * Devuelve null si no se reconoce.
      */
+    static String baseLanguage(String language) {
+        if (language == null) {
+            return null;
+        }
+
+        String name = language.trim();
+        int cut = name.indexOf(" (");
+        if (cut > 0) {
+            name = name.substring(0, cut);
+        }
+        cut = name.indexOf(" - ");
+        if (cut > 0) {
+            name = name.substring(0, cut);
+        }
+        if (name.endsWith("*")) {
+            name = name.substring(0, name.length() - 1).trim();
+        }
+        if (name.isEmpty() || "und".equals(name)) {
+            return null;
+        }
+
+        // Ya es un código (es, es-419, es_US)
+        if (name.matches("[A-Za-z]{2,3}([-_][A-Za-z0-9]{2,8})*")) {
+            return name.split("[-_]")[0].toLowerCase(Locale.ROOT);
+        }
+        return languageNames().get(name.toLowerCase(Locale.ROOT));
+    }
+
+    static boolean isAutoSubtitle(FormatItem format) {
+        return SubtitleTrack.isAuto(format.getLanguage());
+    }
+
+    /** Subtítulo en el idioma del teléfono (es, es-419 y es-US cuentan igual). */
     static boolean isDeviceLanguage(FormatItem format) {
-        CharSequence title = format.getTitle();
-        String device = Locale.getDefault().getDisplayLanguage(Locale.ENGLISH);
-        return title != null && !format.isDefault() && title.toString().toLowerCase(Locale.ENGLISH).startsWith(device.toLowerCase(Locale.ENGLISH));
+        return !format.isDefault() && Locale.getDefault().getLanguage().equals(baseLanguage(format.getLanguage()));
+    }
+
+    /**
+     * Los subtítulos de common vienen en orden alfabético (decenas de idiomas traducidos): «Desactivados», luego los
+     * del idioma del teléfono (los manuales antes que los autogenerados/traducidos) y luego el resto como venía.
+     */
+    private static List<FormatItem> sortSubtitles(List<FormatItem> formats) {
+        List<FormatItem> off = new ArrayList<>();
+        List<FormatItem> manual = new ArrayList<>();
+        List<FormatItem> auto = new ArrayList<>();
+        List<FormatItem> rest = new ArrayList<>();
+
+        for (FormatItem f : formats) {
+            if (f.isDefault()) {
+                off.add(f);
+            } else if (isDeviceLanguage(f)) {
+                (isAutoSubtitle(f) ? auto : manual).add(f);
+            } else {
+                rest.add(f);
+            }
+        }
+
+        List<FormatItem> sorted = new ArrayList<>(formats.size());
+        sorted.addAll(off);
+        sorted.addAll(manual);
+        sorted.addAll(auto);
+        sorted.addAll(rest);
+        return sorted;
     }
 
     private void showSubtitles() {
@@ -188,23 +272,16 @@ class PlayerSettingsSheet {
         List<Option> options = new ArrayList<>();
 
         if (formats != null) {
-            formats = new ArrayList<>(formats);
-            int insert = 0;
-            for (int i = 0; i < formats.size(); i++) {
-                FormatItem f = formats.get(i);
-                if (f.isDefault()) {
-                    insert = i + 1;
-                } else if (isDeviceLanguage(f) && i > insert) {
-                    formats.add(insert++, formats.remove(i));
-                }
-            }
-        }
-
-        if (formats != null) {
+            formats = sortSubtitles(formats);
+            FormatItem current = mActivity.getSubtitleFormat();
+            boolean currentOff = current == null || current.isDefault();
             List<String> labels = dedupe(formats, PlayerSettingsSheet::subtitleLabel);
             for (int i = 0; i < formats.size(); i++) {
                 FormatItem format = formats.get(i);
-                options.add(new Option(labels.get(i), format.isSelected(), () -> {
+                // equals de common ignora el «*» (autogenerado) y marcaría dos filas: se compara el idioma exacto
+                boolean selected = format.isDefault() ? currentOff
+                        : !currentOff && Helpers.equals(format.getLanguage(), current.getLanguage());
+                options.add(new Option(labels.get(i), selected, () -> {
                     // Igual que el diálogo de TV (PlayerUIController.onSubtitleLongClicked)
                     mActivity.setFormat(format);
                     PlayerData.instance(mActivity).setFormat(format);

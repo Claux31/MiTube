@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Círculo translúcido tras los íconos de la columna de Shorts: se leen sobre fondos claros sin sombra por cuadro -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <solid android:color="#33000000" />
+</shape>
