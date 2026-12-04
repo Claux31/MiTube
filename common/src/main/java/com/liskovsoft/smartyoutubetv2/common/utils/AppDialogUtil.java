@@ -4,7 +4,9 @@ import android.annotation.SuppressLint;
 import android.annotation.TargetApi;
 import android.app.Activity;
 import android.content.Context;
-import android.content.pm.PackageManager;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.net.Uri;
 import android.os.Build;
 import android.text.TextUtils;
 
@@ -16,7 +18,6 @@ import com.liskovsoft.mediaserviceinterfaces.data.MediaItem;
 import com.liskovsoft.mediaserviceinterfaces.data.PlaylistInfo;
 import com.liskovsoft.sharedutils.helpers.Helpers;
 import com.liskovsoft.sharedutils.helpers.MessageHelpers;
-import com.liskovsoft.sharedutils.helpers.PermissionHelpers;
 import com.liskovsoft.sharedutils.mylogger.Log;
 import com.liskovsoft.sharedutils.rx.RxHelper;
 import com.liskovsoft.smartyoutubetv2.common.R;
@@ -48,6 +49,10 @@ import com.liskovsoft.youtubeapi.service.YouTubeMediaItemService;
 import com.liskovsoft.youtubeapi.playlist.impl.YouTubePlaylistInfo;
 
 import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -56,9 +61,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Map.Entry;
 
-import arte.programar.materialfile.MaterialFilePicker;
-import arte.programar.materialfile.ui.FilePickerActivity;
-import arte.programar.materialfile.utils.FileUtils;
 import io.reactivex.Observable;
 import io.reactivex.disposables.Disposable;
 
@@ -952,37 +954,24 @@ public class AppDialogUtil {
             dialogPresenter.closeDialog();
 
             MotherActivity activity = getMotherActivity(context);
-
-            if (PermissionHelpers.hasStoragePermissions(activity)) {
-                runFilePicker(activity, filePickerTitle);
-            } else {
-                activity.addOnPermissions((requestCode, permissions, grantResults) -> {
-                    if (requestCode == PermissionHelpers.REQUEST_EXTERNAL_STORAGE) {
-                        if (grantResults.length >= 1 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                            runFilePicker(activity, filePickerTitle);
-                        }
-                    }
-                });
-                PermissionHelpers.verifyStoragePermissions(activity);
-            }
+            runFilePicker(activity, filePickerTitle);
         });
 
         return item;
     }
 
     private static void runFilePicker(Activity activity, String title) {
-        File filesDir = FileUtils.getFile(activity, null);
+        // Selector de archivos del sistema: no necesita permisos de almacenamiento
+        Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+        intent.setType("*/*");
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
 
-        if (filesDir == null) {
-            Log.e(TAG, "Storage device is unavailable");
-            return;
+        try {
+            activity.startActivityForResult(Intent.createChooser(intent, title), FILE_PICKER_REQUEST_CODE);
+        } catch (ActivityNotFoundException e) {
+            Log.e(TAG, "No hay selector de archivos: %s", e.getMessage());
+            MessageHelpers.showLongMessage(activity, "No hay selector de archivos en el dispositivo");
         }
-
-        new MaterialFilePicker()
-                .withActivity(activity)
-                .withTitle(title)
-                .withRootPath(filesDir.getAbsolutePath())
-                .start(FILE_PICKER_REQUEST_CODE);
     }
 
     @NonNull
@@ -990,13 +979,55 @@ public class AppDialogUtil {
         ChannelGroupServiceWrapper mService = ChannelGroupServiceWrapper.instance(context);
         MotherActivity activity = (MotherActivity) context;
         activity.addOnResult((requestCode, resultCode, data) -> {
-            if (FILE_PICKER_REQUEST_CODE == requestCode && resultCode == Activity.RESULT_OK) {
-                String filePath = data.getStringExtra(FilePickerActivity.RESULT_FILE_PATH);
-                RxHelper.execute(mService.importGroupsObserve(new File(filePath)), result -> pinGroups(context, result),
-                        error -> MessageHelpers.showLongMessage(context, error.getMessage()));
+            if (FILE_PICKER_REQUEST_CODE != requestCode || resultCode != Activity.RESULT_OK) {
+                return;
             }
+
+            Uri uri = data != null ? data.getData() : null;
+
+            if (uri == null) {
+                return;
+            }
+
+            // Copia a la caché fuera del hilo principal. Los importadores solo hacen file.readText():
+            // no dependen del nombre ni de la extensión, así que el nombre del temporal es fijo.
+            File[] temp = new File[1];
+            RxHelper.execute(
+                    RxHelper.fromCallable(() -> {
+                        temp[0] = copyToCache(context, uri);
+                        return temp[0];
+                    }).flatMap(mService::importGroupsObserve),
+                    result -> pinGroups(context, result),
+                    error -> MessageHelpers.showLongMessage(context, error.getMessage()),
+                    () -> {
+                        // Se borra siempre, haya salido bien o mal
+                        if (temp[0] != null) {
+                            temp[0].delete();
+                        }
+                    });
         });
         return activity;
+    }
+
+    private static File copyToCache(Context context, Uri uri) throws IOException {
+        File file = new File(context.getCacheDir(), "subscriptions_import.tmp");
+
+        try (InputStream in = context.getContentResolver().openInputStream(uri);
+             OutputStream out = new FileOutputStream(file)) {
+            if (in == null) {
+                throw new IOException("No se pudo abrir el archivo seleccionado");
+            }
+            byte[] buffer = new byte[8192];
+            int len;
+            while ((len = in.read(buffer)) != -1) {
+                out.write(buffer, 0, len);
+            }
+        } catch (IOException | RuntimeException e) {
+            file.delete();
+            throw e;
+        }
+
+        return file;
     }
 
     private static void pinGroups(Context context, @NonNull List<ItemGroup> newGroups) {
