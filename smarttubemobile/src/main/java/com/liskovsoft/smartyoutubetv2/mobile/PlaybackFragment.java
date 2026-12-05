@@ -9,6 +9,7 @@ import android.view.MotionEvent;
 import android.view.VelocityTracker;
 import android.view.View;
 import android.view.ViewConfiguration;
+import android.view.animation.AccelerateInterpolator;
 import android.view.animation.AnimationUtils;
 import android.view.animation.DecelerateInterpolator;
 import android.view.LayoutInflater;
@@ -475,7 +476,7 @@ public class PlaybackFragment extends Fragment implements PlaybackView {
             applyLayoutForOrientation(isLandscape());
             updateChatSheet();
             updateAudioOnlyUi();
-            slideIn();
+            slideIn(true);
             if (isResumed()) {
                 layerResumed();
             }
@@ -1326,7 +1327,14 @@ public class PlaybackFragment extends Fragment implements PlaybackView {
         if (mLeaving) {
             return;
         }
-        if (mMusicSession && mPlayer != null) {
+        if (mMusicSession && mPlayer != null && prepareFade()) {
+            // Una sola animación hasta la barrita: baja y se funde en ella
+            mLeaving = true;
+            applyClip();
+            float rem = mEndY - mContent.getTranslationY();
+            long dur = (long) Math.max(80, Math.min(250, 250 * rem / mEndY));
+            animateY(mEndY, dur, new AccelerateInterpolator(1.5f), this::hideToMiniBar);
+        } else if (mMusicSession && mPlayer != null) {
             animateOut(this::hideToMiniBar);
         } else {
             animateOut(this::finishReally);
@@ -1343,11 +1351,97 @@ public class PlaybackFragment extends Fragment implements PlaybackView {
         // al mostrarse de nuevo (onLayerShown) se restablece
         mContent.setVisibility(View.INVISIBLE);
         host().hidePlayer();
+        // Ya oculto: se deja todo listo para la próxima vez (el recorte y el fundido ya no hacen falta)
+        mContent.setTranslationY(0f);
+        mContent.setAlpha(1f);
+        clearClip();
+    }
+
+    // ---- Bajada y subida continuas con el mini reproductor (solo Música) ----
+    // mEndY: translationY en la que el borde superior del reproductor coincide con el de la barrita (0 = no disponible)
+    private float mEndY;
+    private boolean mFadeDrag;
+    private boolean mAnimCanceled;
+    private Runnable mAnimEnd;
+    private android.animation.ValueAnimator mAnim;
+
+    /**
+     * Mide una vez (al empezar el gesto) hasta dónde baja el reproductor. Devuelve false si no se puede hacer la animación
+     * continua (video, abierto desde Búsqueda/Canal, sin barra inferior o sin barrita visible): queda la salida de siempre.
+     */
+    private boolean prepareFade() {
+        mEndY = 0f;
+        ViewGroup parent = (ViewGroup) mContent.getParent();
+        int barTop = BrowseFragment.bottomBarTopOnScreen();
+        if (!mMusicSession || parent == null || barTop < 0 || host().hasPlayerOrigin()) {
+            return false;
+        }
+        int miniTop = MiniPlayerView.visibleTopOnScreen(mContent);
+        if (miniTop < 0 || miniTop > barTop) {
+            return false;
+        }
+        int[] loc = new int[2];
+        parent.getLocationOnScreen(loc);
+        float endY = miniTop - loc[1] - mContent.getTop();
+        if (endY <= 0f) {
+            return false;
+        }
+        mEndY = endY;
+        return true;
+    }
+
+    /** Posición y fundido por cuadro: opaco hasta el 70 % del recorrido y luego se funde con la barrita que hay debajo. */
+    private void setFadeY(float y) {
+        mContent.setTranslationY(y);
+        float p = y / mEndY;
+        mContent.setAlpha(p < 0.7f ? 1f : Math.max(0f, (1f - p) / 0.3f));
+    }
+
+    private void cancelAnims() {
+        mContent.animate().cancel();
+        if (mAnim != null) {
+            mAnim.cancel();
+        }
+    }
+
+    /** Anima la translationY (con su fundido) hasta to; end solo corre si la animación llega al final sin cancelarse. */
+    private void animateY(float to, long duration, android.animation.TimeInterpolator interpolator, Runnable end) {
+        if (mAnim == null) {
+            mAnim = new android.animation.ValueAnimator();
+            mAnim.addUpdateListener(a -> setFadeY((Float) a.getAnimatedValue()));
+            mAnim.addListener(new android.animation.AnimatorListenerAdapter() {
+                @Override
+                public void onAnimationStart(android.animation.Animator a) {
+                    mAnimCanceled = false;
+                }
+
+                @Override
+                public void onAnimationCancel(android.animation.Animator a) {
+                    mAnimCanceled = true;
+                }
+
+                @Override
+                public void onAnimationEnd(android.animation.Animator a) {
+                    Runnable r = mAnimEnd;
+                    mAnimEnd = null;
+                    if (!mAnimCanceled && r != null) {
+                        r.run();
+                    }
+                }
+            });
+        }
+        cancelAnims();
+        mAnimEnd = end;
+        mAnim.setFloatValues(mContent.getTranslationY(), to);
+        mAnim.setDuration(duration);
+        mAnim.setInterpolator(interpolator);
+        mAnim.start();
     }
 
     private void resetContent() {
-        mContent.animate().cancel();
+        cancelAnims();
         mContent.setTranslationY(0f);
+        mContent.setAlpha(1f);
         mContent.setVisibility(View.VISIBLE);
         clearClip();
         mLeaving = false;
@@ -1382,13 +1476,29 @@ public class PlaybackFragment extends Fragment implements PlaybackView {
 
     /** Entrada: antes del primer cuadro la vista se pone abajo del todo y sube desde detrás de la barra inferior. */
     private void slideIn() {
+        slideIn(false);
+    }
+
+    /**
+     * fromMini: se abre desde la barrita con la música oculta; en vez de subir desde abajo del todo, el reproductor sale de
+     * la barrita (mismo lugar y tamaño), se funde y sube hasta ocupar todo.
+     */
+    private void slideIn(boolean fromMini) {
         mEnterPending = false;
         mContent.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
             @Override
             public boolean onPreDraw() {
                 mContent.getViewTreeObserver().removeOnPreDrawListener(this);
                 int h = mContent.getHeight();
-                if (h > 0 && getContext() != null) {
+                if (h > 0 && getContext() != null && fromMini && mMusicSession && mPlayer != null && prepareFade()) {
+                    mLeaving = true; // bloquea gestos mientras sube
+                    applyClip();
+                    setFadeY(mEndY);
+                    animateY(0f, 280, new DecelerateInterpolator(), () -> {
+                        clearClip();
+                        mLeaving = false;
+                    });
+                } else if (h > 0 && getContext() != null) {
                     applyClip();
                     mContent.setTranslationY(h);
                     mContent.animate().translationY(0f).setDuration(260)
@@ -1472,6 +1582,8 @@ public class PlaybackFragment extends Fragment implements PlaybackView {
                 float dy = ev.getRawY() - mDownY;
                 if (dy > mSlop && dy > Math.abs(dx)) {
                     mDragging = true;
+                    cancelAnims();
+                    mFadeDrag = prepareFade();
                     applyClip();
                     MotionEvent cancel = MotionEvent.obtain(ev);
                     cancel.setAction(MotionEvent.ACTION_CANCEL);
@@ -1505,6 +1617,10 @@ public class PlaybackFragment extends Fragment implements PlaybackView {
 
     /** La vista sigue al dedo solo en vertical y hacia abajo. */
     private void dragTo(float dy) {
+        if (mFadeDrag) {
+            setFadeY(Math.max(0f, Math.min(mEndY, dy)));
+            return;
+        }
         mContent.setTranslationY(Math.max(0f, dy));
     }
 
@@ -1512,10 +1628,12 @@ public class PlaybackFragment extends Fragment implements PlaybackView {
     private void endDrag(boolean up) {
         float density = getResources().getDisplayMetrics().density;
         mVelocity.computeCurrentVelocity(1000);
-        boolean far = mContent.getTranslationY() > mContent.getHeight() / 3f;
+        boolean far = mContent.getTranslationY() > (mFadeDrag ? mEndY : mContent.getHeight()) / 3f;
         boolean fast = mVelocity.getYVelocity() > 700 * density;
         if (up && (far || fast)) {
             minimize();
+        } else if (mFadeDrag) {
+            animateY(0f, 180, new DecelerateInterpolator(), this::clearClip);
         } else {
             mContent.animate().translationY(0f).setDuration(180)
                     .setInterpolator(new DecelerateInterpolator()).withEndAction(this::clearClip).start();

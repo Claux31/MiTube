@@ -138,6 +138,11 @@ public class MainActivity extends MobileActivity {
         refreshInsets();
     }
 
+    /** true si el reproductor se abrió desde otra pantalla (Búsqueda, Canal) a la que hay que volver. */
+    boolean hasPlayerOrigin() {
+        return mPlayerOrigin != null;
+    }
+
     /** Baja la capa sin cerrarla (música sonando). Trae de vuelta la pantalla de origen si la hay. */
     void hidePlayer() {
         PlaybackFragment player = findPlayer();

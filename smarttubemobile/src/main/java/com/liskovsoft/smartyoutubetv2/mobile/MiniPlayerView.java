@@ -12,6 +12,7 @@ import android.support.v4.media.session.MediaControllerCompat;
 import android.support.v4.media.session.MediaSessionCompat;
 import android.support.v4.media.session.PlaybackStateCompat;
 import android.util.AttributeSet;
+import android.view.View;
 import android.view.MotionEvent;
 import android.view.VelocityTracker;
 import android.view.ViewConfiguration;
@@ -221,6 +222,22 @@ public class MiniPlayerView extends FrameLayout {
         } else {
             animate().translationX(0f).setDuration(180).start();
         }
+    }
+
+    /**
+     * Borde superior en pantalla de la barrita visible de la misma ventana que ref (-1 si no hay): el reproductor baja
+     * hasta quedar justo ahí y se funde en ella.
+     */
+    static int visibleTopOnScreen(View ref) {
+        for (MiniPlayerView view : sActive) {
+            if (view.getVisibility() == VISIBLE && view.isAttachedToWindow() && view.getHeight() > 0
+                    && view.getRootView() == ref.getRootView()) {
+                int[] loc = new int[2];
+                view.getLocationOnScreen(loc);
+                return loc[1];
+            }
+        }
+        return -1;
     }
 
     /** null = ya no hay música: todas las barras visibles se ocultan. */
