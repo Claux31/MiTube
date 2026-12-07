@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Pantalla móvil de inicio de sesión de un toque (equivale a SignInFragment de TV, sin Leanback) -->
+<!-- Pantalla móvil de inicio de sesión: aviso y, al tocar Entendido, la página de Google en una Custom Tab -->
 <ScrollView
     xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
@@ -8,126 +8,78 @@
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_horizontal"
+        android:layout_height="match_parent"
+        android:gravity="center"
         android:orientation="vertical"
         android:padding="@dimen/spacing_large">
 
-        <TextView
-            android:id="@+id/signin_title"
+        <!-- Hasta que llega el código -->
+        <LinearLayout
+            android:id="@+id/signin_loading"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:gravity="center"
-            android:text="@string/mobile_signin_title"
-            android:textAppearance="@style/TextAppearance.Mobile.Headline" />
+            android:orientation="horizontal">
 
-        <TextView
-            android:id="@+id/signin_instructions"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/spacing_medium"
-            android:gravity="center"
-            android:text="@string/mobile_signin_instructions"
-            android:textAppearance="@style/TextAppearance.Mobile.Body" />
+            <ProgressBar
+                android:layout_width="24dp"
+                android:layout_height="24dp" />
 
-        <!-- Estado normal: botón único (deshabilitado hasta que llega el código) y ayuda plegada -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/spacing_small"
+                android:text="@string/mobile_signin_loading"
+                android:textAppearance="@style/TextAppearance.Mobile.Body" />
+        </LinearLayout>
+
+        <!-- Aviso antes de abrir Google; tras cerrar la pestaña el mismo bloque sirve de espera (botón «Abrir de nuevo») -->
         <LinearLayout
             android:id="@+id/signin_main"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/spacing_large"
             android:gravity="center_horizontal"
-            android:orientation="vertical">
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:text="@string/mobile_signin_title"
+                android:textAppearance="@style/TextAppearance.Mobile.Headline" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/spacing_medium"
+                android:gravity="center"
+                android:text="@string/mobile_signin_notice"
+                android:textAppearance="@style/TextAppearance.Mobile.Body" />
 
             <Button
                 android:id="@+id/signin_start"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:enabled="false"
+                android:layout_marginTop="@dimen/spacing_large"
+                android:background="@drawable/bg_you_signin"
                 android:minHeight="64dp"
-                android:text="@string/mobile_signin_start"
-                android:textSize="18sp" />
+                android:text="@string/mobile_signin_got_it"
+                android:textColor="#FFFFFF"
+                android:textSize="18sp"
+                android:textStyle="bold" />
 
-            <!-- Visible hasta que llega el código -->
-            <LinearLayout
-                android:id="@+id/signin_loading"
+            <TextView
+                android:id="@+id/signin_cancel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/spacing_medium"
                 android:gravity="center"
-                android:orientation="horizontal">
-
-                <ProgressBar
-                    android:layout_width="24dp"
-                    android:layout_height="24dp" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="@dimen/spacing_small"
-                    android:text="@string/mobile_signin_loading"
-                    android:textAppearance="@style/TextAppearance.Mobile.Caption" />
-            </LinearLayout>
-
-            <TextView
-                android:id="@+id/signin_help_toggle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/spacing_large"
-                android:gravity="center"
                 android:minHeight="@dimen/touch_target_min"
                 android:padding="@dimen/spacing_small"
-                android:text="@string/mobile_signin_help_show"
+                android:text="@string/mobile_signin_cancel"
                 android:textColor="@color/mobile_primary"
-                android:textSize="14sp"
-                android:visibility="gone" />
-
-            <LinearLayout
-                android:id="@+id/signin_help"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center_horizontal"
-                android:orientation="vertical"
-                android:visibility="gone">
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="center"
-                    android:text="@string/mobile_signin_help_text"
-                    android:textAppearance="@style/TextAppearance.Mobile.Caption" />
-
-                <TextView
-                    android:id="@+id/signin_url"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/spacing_small"
-                    android:gravity="center"
-                    android:textColor="@color/mobile_primary"
-                    android:textIsSelectable="true"
-                    android:textSize="18sp" />
-
-                <TextView
-                    android:id="@+id/signin_code"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/spacing_medium"
-                    android:gravity="center"
-                    android:letterSpacing="0.08"
-                    android:textColor="@color/mobile_on_background"
-                    android:textIsSelectable="true"
-                    android:textSize="40sp"
-                    android:textStyle="bold"
-                    android:typeface="monospace" />
-
-                <Button
-                    android:id="@+id/signin_copy_code"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/spacing_medium"
-                    android:minHeight="@dimen/touch_target_min"
-                    android:text="@string/mobile_signin_copy_code" />
-            </LinearLayout>
+                android:textSize="14sp" />
         </LinearLayout>
 
         <!-- Estado de error: mensaje simple y Reintentar -->
@@ -135,7 +87,6 @@
             android:id="@+id/signin_error"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/spacing_large"
             android:gravity="center_horizontal"
             android:orientation="vertical"
             android:visibility="gone">
@@ -155,6 +106,18 @@
                 android:minHeight="64dp"
                 android:text="@string/mobile_signin_retry"
                 android:textSize="18sp" />
+
+            <TextView
+                android:id="@+id/signin_cancel_error"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/spacing_medium"
+                android:gravity="center"
+                android:minHeight="@dimen/touch_target_min"
+                android:padding="@dimen/spacing_small"
+                android:text="@string/mobile_signin_cancel"
+                android:textColor="@color/mobile_primary"
+                android:textSize="14sp" />
         </LinearLayout>
     </LinearLayout>
 </ScrollView>

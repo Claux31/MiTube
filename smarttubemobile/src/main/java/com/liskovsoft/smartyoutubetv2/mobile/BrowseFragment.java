@@ -41,6 +41,7 @@ import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.BrowsePresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.ChannelUploadsPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.SearchPresenter;
+import com.liskovsoft.smartyoutubetv2.common.app.presenters.YTSignInPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.settings.AccountSettingsPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.views.BrowseView;
 import com.liskovsoft.mediaserviceinterfaces.oauth.Account;
@@ -138,6 +139,8 @@ public class BrowseFragment extends Fragment implements BrowseView {
     private RecyclerView mVideoList;
     private ProgressBar mProgress;
     private View mErrorView;
+    private View mYouView; // pantalla vacía de «Tú» sin sesión
+    private boolean mYouSelected;
     private TextView mErrorMessage;
     private Button mErrorAction;
     private DrawerAdapter mDrawerAdapter;
@@ -169,6 +172,10 @@ public class BrowseFragment extends Fragment implements BrowseView {
         mVideoList = root.findViewById(R.id.video_list);
         mProgress = root.findViewById(R.id.progress);
         mErrorView = root.findViewById(R.id.error_view);
+        mYouView = root.findViewById(R.id.you_view);
+        // Abre el recuadro «Cuentas»; desde ahí se añade la cuenta
+        root.findViewById(R.id.you_signin).setOnClickListener(v ->
+                new MobileAccountsDialog(requireActivity()).show());
         mErrorMessage = root.findViewById(R.id.error_message);
         mErrorAction = root.findViewById(R.id.error_action);
 
@@ -194,7 +201,7 @@ public class BrowseFragment extends Fragment implements BrowseView {
 
             @Override
             public void handleOnBackPressed() {
-                if (mSelectedSectionId != MediaGroup.TYPE_HOME && indexOfSection(MediaGroup.TYPE_HOME) != -1) {
+                if ((mYouSelected || mSelectedSectionId != MediaGroup.TYPE_HOME) && indexOfSection(MediaGroup.TYPE_HOME) != -1) {
                     onSectionTapped(MediaGroup.TYPE_HOME);
                     return;
                 }
@@ -286,6 +293,7 @@ public class BrowseFragment extends Fragment implements BrowseView {
         mVideoList = null;
         mProgress = null;
         mErrorView = null;
+        mYouView = null;
         mErrorMessage = null;
         mErrorAction = null;
         mDrawerAdapter = null;
@@ -335,6 +343,32 @@ public class BrowseFragment extends Fragment implements BrowseView {
 
     // ---- Cuenta ----
 
+    /** Con sesión abre el diálogo de cuenta; sin sesión selecciona «Tú» y muestra su pantalla vacía. */
+    private void onAccountTabTapped() {
+        if (mAccount != null) {
+            openAccountDialog();
+            return;
+        }
+        if (mDrawer != null) {
+            mDrawer.closeDrawer(GravityCompat.START);
+        }
+        showYouScreen(true);
+    }
+
+    private void showYouScreen(boolean show) {
+        if (mYouSelected == show) {
+            return;
+        }
+        mYouSelected = show;
+        if (mYouView != null) {
+            mYouView.setVisibility(show ? View.VISIBLE : View.GONE);
+        }
+        updateBarSelection();
+        if (mAccountButton != null && TextUtils.isEmpty(mAccount != null ? mAccount.getAvatarImageUrl() : null)) {
+            mAccountButton.setColorFilter(show ? NAV_TEXT : NAV_TEXT_DIM);
+        }
+    }
+
     private void openAccountDialog() {
         AccountSettingsPresenter.instance(requireActivity()).show();
     }
@@ -356,11 +390,19 @@ public class BrowseFragment extends Fragment implements BrowseView {
         String name = hasAccount ? account.getName() : null;
         mAccountKey = hasAccount ? name + "|" + url + "|" + account.getEmail() : "";
 
+        if (hasAccount && mYouSelected) {
+            // Se inició sesión con la pantalla vacía visible: se oculta y se vuelve a Inicio para no dejar hueco
+            showYouScreen(false);
+            if (indexOfSection(MediaGroup.TYPE_HOME) != -1) {
+                onSectionTapped(MediaGroup.TYPE_HOME);
+            }
+        }
+
         if (TextUtils.isEmpty(url)) {
             Glide.with(mAccountButton).clear(mAccountButton);
             mAccountButton.setPadding(0, 0, 0, 0); // ícono de 32dp
             mAccountButton.setImageResource(R.drawable.ic_account);
-            mAccountButton.setColorFilter(NAV_TEXT_DIM); // como las demás pestañas no seleccionadas
+            mAccountButton.setColorFilter(mYouSelected ? NAV_TEXT : NAV_TEXT_DIM); // como las demás pestañas no seleccionadas
         } else {
             mAccountButton.setPadding(dp(2), dp(2), dp(2), dp(2)); // avatar de 28dp
             mAccountButton.setColorFilter(null);
@@ -440,8 +482,15 @@ public class BrowseFragment extends Fragment implements BrowseView {
             }
         }
 
+        // Suscripciones es la primera fila del menú lateral
+        int subsIndex = indexOfSection(MediaGroup.TYPE_SUBSCRIPTIONS);
+        if (subsIndex != -1) {
+            mDrawerSections.add(mSections.get(subsIndex));
+        }
+
         for (BrowseSection section : mSections) {
             if (isBottomBarSection(section.getId())
+                    || section.getId() == MediaGroup.TYPE_SUBSCRIPTIONS
                     || section.getId() == MediaGroup.TYPE_HISTORY
                     || section.getId() == MediaGroup.TYPE_SETTINGS
                     || section.getType() == BrowseSection.TYPE_SETTINGS_GRID) {
@@ -482,15 +531,8 @@ public class BrowseFragment extends Fragment implements BrowseView {
 
         TextView title = new TextView(requireContext());
         title.setText(sectionTitle(section));
-        // Suscripciones es la primera fila del menú lateral
-        int subsIndex = indexOfSection(MediaGroup.TYPE_SUBSCRIPTIONS);
-        if (subsIndex != -1) {
-            mDrawerSections.add(mSections.get(subsIndex));
-        }
-
         title.setTextSize(14);
         title.setMaxLines(1);
-                    || section.getId() == MediaGroup.TYPE_SUBSCRIPTIONS
         title.setEllipsize(TextUtils.TruncateAt.END);
         title.setGravity(Gravity.CENTER);
         item.addView(title);
@@ -518,7 +560,7 @@ public class BrowseFragment extends Fragment implements BrowseView {
         title.setGravity(Gravity.CENTER);
         item.addView(title);
 
-        item.setOnClickListener(v -> openAccountDialog());
+        item.setOnClickListener(v -> onAccountTabTapped());
         return item;
     }
 
@@ -570,10 +612,16 @@ public class BrowseFragment extends Fragment implements BrowseView {
             return;
         }
 
+        if (mAccountTab instanceof LinearLayout && ((LinearLayout) mAccountTab).getChildCount() > 1) {
+            TextView youTitle = (TextView) ((LinearLayout) mAccountTab).getChildAt(1);
+            youTitle.setTextColor(mYouSelected ? NAV_TEXT : NAV_TEXT_DIM);
+            youTitle.setTypeface(null, mYouSelected ? Typeface.BOLD : Typeface.NORMAL);
+        }
+
         for (int i = 0; i < mBottomBar.getChildCount() && i < mBarSections.size(); i++) {
             LinearLayout item = (LinearLayout) mBottomBar.getChildAt(i);
             BrowseSection section = mBarSections.get(i);
-            boolean selected = section.getId() == mSelectedSectionId;
+            boolean selected = !mYouSelected && section.getId() == mSelectedSectionId;
             int color = selected ? NAV_TEXT : NAV_TEXT_DIM;
 
             tintIcon((ImageView) item.getChildAt(0), section, color);
@@ -738,6 +786,12 @@ public class BrowseFragment extends Fragment implements BrowseView {
     private void markSelectedSection(int sectionId) {
         boolean enteringMusic = sectionId == MediaGroup.TYPE_MUSIC && mSelectedSectionId != MediaGroup.TYPE_MUSIC;
         mSelectedSectionId = sectionId;
+        if (mYouSelected) {
+            showYouScreen(false); // otra pestaña: se oculta la pantalla vacía de «Tú»
+            if (mAccountButton != null && mAccount == null) {
+                mAccountButton.setColorFilter(NAV_TEXT_DIM);
+            }
+        }
         if (enteringMusic) {
             loadUserLists();
         } else if (sectionId != MediaGroup.TYPE_MUSIC) {

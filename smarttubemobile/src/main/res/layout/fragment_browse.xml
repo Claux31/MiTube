@@ -103,6 +103,45 @@
                     android:layout_marginTop="16dp"
                     android:visibility="gone" />
             </LinearLayout>
+
+            <!-- Pestaña «Tú» sin sesión: pantalla vacía con botón de inicio de sesión (tapa la lista).
+                 Ya es el último hijo; el elevation alto es porque los Button (error_view) llevan
+                 elevation propio y se dibujarían encima aunque vayan antes en la jerarquía -->
+            <LinearLayout
+                android:id="@+id/you_view"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@color/nav_bg"
+                android:clickable="true"
+                android:elevation="24dp"
+                android:focusable="true"
+                android:gravity="center_horizontal"
+                android:orientation="vertical"
+                android:paddingStart="24dp"
+                android:paddingTop="96dp"
+                android:paddingEnd="24dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/you_signin"
+                    android:layout_width="170dp"
+                    android:layout_height="48dp"
+                    android:background="@drawable/bg_you_signin"
+                    android:gravity="center"
+                    android:text="@string/mobile_you_signin_button"
+                    android:textColor="@color/nav_text"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:gravity="center"
+                    android:text="@string/mobile_you_signin_hint"
+                    android:textColor="#DDDDDD"
+                    android:textSize="15sp" />
+            </LinearLayout>
         </FrameLayout>
 
         <!-- Mini reproductor de Música: encima de la barra inferior (oculto si no hay música) -->

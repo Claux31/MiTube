@@ -1,18 +1,13 @@
 package com.liskovsoft.smartyoutubetv2.mobile;
 
 import android.content.ActivityNotFoundException;
-import android.content.ClipData;
-import android.content.ClipboardManager;
-import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import android.text.TextUtils;
-import android.util.DisplayMetrics;
 import android.view.View;
 import android.widget.Button;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import java.util.Arrays;
 import java.util.List;
@@ -28,36 +23,28 @@ import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
 /**
  * Pantalla móvil de inicio de sesión de un toque. Equivale a SignInActivity + SignInFragment (TV), sin Leanback.<br/>
  * Usa el presenter contenedor (SignInPresenter), que elige YouTube o Google y le delega la vista.<br/>
- * El botón abre la página de activación (con el código ya puesto) en una Custom Tab parcial: esta Activity queda
- * visible detrás y la app no pasa a segundo plano, así Samsung no le corta la red al sondeo del token.
+ * Al llegar el código muestra un aviso; con «Entendido» abre la página de Google (con el código ya puesto) en una Custom Tab
+ * a pantalla completa: esta Activity queda visible detrás y la app no pasa a segundo plano, así Samsung no le corta la red al sondeo del token.
  * El presenter sigue esperando a que el usuario confirme y llama a close() al terminar.
  */
 public class SignInActivity extends MobileActivity implements SignInView {
     private static final String TAG = SignInActivity.class.getSimpleName();
-    private static final String SHORT_URL = "https://yt.be/activate";
     private static final String ACTION_CUSTOM_TABS_CONNECTION = "android.support.customtabs.action.CustomTabsService";
-    private static final int REQUEST_CUSTOM_TAB = 1001;
-    // Alto de la hoja inferior: 75 % de la pantalla
-    private static final float TAB_HEIGHT_RATIO = 0.75f;
 
-    // Chrome primero: es el que sabe hacer la hoja parcial. Samsung Internet abre las Custom Tabs a pantalla completa
+    private static final int REQUEST_CUSTOM_TAB = 1001;
+
+    // Chrome primero: su Custom Tab es la más fiable para el flujo de Google
     private static final List<String> PREFERRED_BROWSERS = Arrays.asList("com.android.chrome", "com.chrome.beta");
 
     private SignInPresenter mSignInPresenter;
     private View mLoading;
-    private Button mStart;
-    private TextView mHelpToggle;
-    private View mHelp;
     private View mMain;
     private View mErrorGroup;
     private TextView mErrorText;
-    private TextView mUrlView;
-    private TextView mCodeView;
-    private Button mCopyCode;
-    private String mUserCode;
     private String mOpenUrl;
-    // El usuario ya tocó (p. ej. Reintentar): abrir la pestaña apenas llegue el código nuevo
-    private boolean mOpenWhenReady;
+    private Button mStartButton;
+    private boolean mTabOpened;
+    private boolean mResumed;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -67,18 +54,13 @@ public class SignInActivity extends MobileActivity implements SignInView {
 
         mMain = findViewById(R.id.signin_main);
         mLoading = findViewById(R.id.signin_loading);
-        mStart = findViewById(R.id.signin_start);
-        mHelpToggle = findViewById(R.id.signin_help_toggle);
-        mHelp = findViewById(R.id.signin_help);
         mErrorGroup = findViewById(R.id.signin_error);
         mErrorText = findViewById(R.id.signin_error_text);
-        mUrlView = findViewById(R.id.signin_url);
-        mCodeView = findViewById(R.id.signin_code);
-        mCopyCode = findViewById(R.id.signin_copy_code);
 
-        mStart.setOnClickListener(v -> openSignInPage());
-        mCopyCode.setOnClickListener(v -> copyCode());
-        mHelpToggle.setOnClickListener(v -> toggleHelp());
+        mStartButton = findViewById(R.id.signin_start);
+        mStartButton.setOnClickListener(v -> openSignInPage());
+        findViewById(R.id.signin_cancel).setOnClickListener(v -> finish());
+        findViewById(R.id.signin_cancel_error).setOnClickListener(v -> finish());
         findViewById(R.id.signin_retry).setOnClickListener(v -> retry());
 
         showLoading();
@@ -93,8 +75,17 @@ public class SignInActivity extends MobileActivity implements SignInView {
     protected void onResume() {
         super.onResume();
 
+        mResumed = true;
+
         // Igual que MainActivity: sin esto ViewManager no sabe que esta pantalla está arriba
         getViewManager().addTop(this);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+
+        mResumed = false;
     }
 
     @Override
@@ -147,38 +138,37 @@ public class SignInActivity extends MobileActivity implements SignInView {
             // YTSignInPresenter, ante un error, manda el mensaje en lugar del código y la URL vacía.
             // El detalle técnico solo va al log: en pantalla, un mensaje simple.
             Log.e(TAG, "Error de inicio de sesión: %s", userCode);
-            mUserCode = null;
             mOpenUrl = null;
-            mOpenWhenReady = false;
             mMain.setVisibility(View.GONE);
+            mLoading.setVisibility(View.GONE);
             mErrorGroup.setVisibility(View.VISIBLE);
             mErrorText.setText(isNetworkError(userCode) ? R.string.mobile_signin_error_network : R.string.mobile_signin_error_generic);
             return;
         }
 
-        mUserCode = userCode;
+        // fullSignInUrl = youtube.com/qr/activate/<código>: lleva el código puesto
         mOpenUrl = !TextUtils.isEmpty(fullSignInUrl) ? fullSignInUrl : signInUrl;
 
-        mUrlView.setText(SHORT_URL);
-        mCodeView.setText(userCode);
-        mCopyCode.setEnabled(!TextUtils.isEmpty(userCode));
-
         mErrorGroup.setVisibility(View.GONE);
-        mMain.setVisibility(View.VISIBLE);
         mLoading.setVisibility(View.GONE);
-        mStart.setEnabled(true);
-        mHelpToggle.setVisibility(View.VISIBLE);
+        mMain.setVisibility(View.VISIBLE);
 
-        if (mOpenWhenReady) {
-            mOpenWhenReady = false;
-            openSignInPage();
-        }
+        // No se abre sola: antes se avisa de qué hacer en la página de Google. Si el código llegó antes de que
+        // el usuario lea, el aviso espera al toque. mStartButton ya dice «Entendido» (o «Abrir de nuevo» si ya se abrió).
     }
 
     @Override
     public void close() {
         runOnUiThread(() -> {
             if (!isFinishing() && !isDestroyed()) {
+                if (mTabOpened && !mResumed) {
+                    // Éxito con la hoja de Chrome aún encima: CLEAR_TOP cierra todo lo que hay sobre esta Activity
+                    try {
+                        startActivity(new Intent(this, SignInActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+                    } catch (RuntimeException e) {
+                        Log.e(TAG, "No se pudo traer la app al frente: %s", e.getMessage());
+                    }
+                }
                 finish();
             }
         });
@@ -186,26 +176,16 @@ public class SignInActivity extends MobileActivity implements SignInView {
 
     private void showLoading() {
         mErrorGroup.setVisibility(View.GONE);
-        mMain.setVisibility(View.VISIBLE);
+        mMain.setVisibility(View.GONE);
         mLoading.setVisibility(View.VISIBLE);
-        mStart.setEnabled(false);
-        mHelpToggle.setVisibility(View.GONE);
-        mHelp.setVisibility(View.GONE);
-        mHelpToggle.setText(R.string.mobile_signin_help_show);
     }
 
     private void retry() {
-        mOpenWhenReady = true;
         showLoading();
+        mStartButton.setText(R.string.mobile_signin_got_it);
 
         // Reutiliza el presenter: onViewInitialized() cancela el sondeo anterior y pide un código nuevo
         mSignInPresenter.onViewInitialized();
-    }
-
-    private void toggleHelp() {
-        boolean show = mHelp.getVisibility() != View.VISIBLE;
-        mHelp.setVisibility(show ? View.VISIBLE : View.GONE);
-        mHelpToggle.setText(show ? R.string.mobile_signin_help_hide : R.string.mobile_signin_help_show);
     }
 
     private static boolean isNetworkError(String message) {
@@ -220,7 +200,8 @@ public class SignInActivity extends MobileActivity implements SignInView {
     }
 
     /**
-     * Custom Tab parcial (hoja inferior). Con startActivityForResult, requisito de las pestañas parciales sin sesión.
+     * Custom Tab a pantalla completa. La app queda en segundo plano y el sistema puede cortarle la red un rato:
+     * el sondeo del token tolera esos fallos (AuthService.sTolerateNetworkErrorsOnPolling).
      * Sin navegador compatible, cae al navegador por defecto.
      */
     private void openSignInPage() {
@@ -234,27 +215,35 @@ public class SignInActivity extends MobileActivity implements SignInView {
             if (provider == null) {
                 Log.d(TAG, "Sin navegador con Custom Tabs. Uso el navegador por defecto");
                 Utils.openLinkExt(this, mOpenUrl);
+                markOpened();
                 return;
             }
 
-            DisplayMetrics metrics = getResources().getDisplayMetrics();
             CustomTabsIntent tab = new CustomTabsIntent.Builder()
-                    .setInitialActivityHeightPx((int) (metrics.heightPixels * TAB_HEIGHT_RATIO), CustomTabsIntent.ACTIVITY_HEIGHT_ADJUSTABLE)
                     .setShowTitle(true)
                     .build();
 
             tab.intent.setPackage(provider);
             tab.intent.setData(Uri.parse(mOpenUrl));
             startActivityForResult(tab.intent, REQUEST_CUSTOM_TAB);
+            markOpened();
         } catch (ActivityNotFoundException | SecurityException e) {
             Log.e(TAG, "No se pudo abrir la Custom Tab: %s", e.getMessage());
             Utils.openLinkExt(this, mOpenUrl);
+            markOpened();
         }
     }
 
     /**
-     * CustomTabsClient.getPackageName() da prioridad al navegador por defecto aunque no sepa la hoja parcial
-     * (Samsung Internet): por eso se prueba antes Chrome, y solo si no está se usa el criterio de la librería.
+     * Tras abrir Google, si el usuario vuelve sin terminar, el botón pasa a «Abrir de nuevo».
+     */
+    private void markOpened() {
+        mTabOpened = true;
+        mStartButton.setText(R.string.mobile_signin_open_again);
+    }
+
+    /**
+     * Se prueba antes Chrome; solo si no está se usa el criterio de la librería (navegador por defecto).
      */
     private String findCustomTabsProvider() {
         for (String pkg : PREFERRED_BROWSERS) {
@@ -266,18 +255,5 @@ public class SignInActivity extends MobileActivity implements SignInView {
         }
 
         return CustomTabsClient.getPackageName(this, null);
-    }
-
-    private void copyCode() {
-        if (TextUtils.isEmpty(mUserCode)) {
-            return;
-        }
-
-        ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-
-        if (clipboard != null) {
-            clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.mobile_signin_clip_label), mUserCode));
-            Toast.makeText(this, R.string.mobile_signin_code_copied, Toast.LENGTH_SHORT).show();
-        }
     }
 }

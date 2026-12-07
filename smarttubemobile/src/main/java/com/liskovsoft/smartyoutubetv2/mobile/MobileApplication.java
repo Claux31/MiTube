@@ -51,6 +51,10 @@ public class MobileApplication extends Application implements Configuration.Prov
             }
         }
 
+        // En el celular no se abre el selector «Seleccionar cuenta» tras iniciar sesión: la cuenta nueva ya queda activa
+        com.liskovsoft.smartyoutubetv2.common.app.presenters.YTSignInPresenter.sShowAccountSelectionOnSuccess = false;
+        com.liskovsoft.youtubeapi.auth.V2.AuthService.sTolerateNetworkErrorsOnPolling = true;
+
         setupViewManager();
     }
 

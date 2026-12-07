@@ -19,6 +19,9 @@ public class AuthService {
     private final AuthApi mAuthApi;
     private static final int REFRESH_TOKEN_ATTEMPTS = 200;
     private static final long REFRESH_TOKEN_ATTEMPT_INTERVAL_MS = 3_000;
+    // Móvil: mientras el usuario está en el navegador la app queda en segundo plano y el sistema puede cortarle la red un rato.
+    // Con esto el sondeo ignora esos fallos y sigue con el MISMO código en vez de abortar. TV no lo activa.
+    public static volatile boolean sTolerateNetworkErrorsOnPolling = false;
     private final AppService mAppService;
 
     private AuthService() {
@@ -87,7 +90,17 @@ public class AuthService {
         for (int i = 0; i < REFRESH_TOKEN_ATTEMPTS; i++) {
             Thread.sleep(REFRESH_TOKEN_ATTEMPT_INTERVAL_MS);
 
-            tokenResult = getAccessToken(deviceCode);
+            try {
+                tokenResult = getAccessToken(deviceCode);
+            } catch (IllegalStateException e) {
+                // RetrofitHelper envuelve los IOException (sin red, DNS) en IllegalStateException
+                if (!sTolerateNetworkErrorsOnPolling || !(e.getCause() instanceof java.io.IOException)) {
+                    throw e;
+                }
+
+                Log.d(TAG, "Sin red durante el sondeo; reintento con el mismo código");
+                continue;
+            }
 
             if (tokenResult != null && tokenResult.getRefreshToken() != null) {
                 break;

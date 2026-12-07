@@ -19,6 +19,8 @@ public class YTSignInPresenter extends SignInPresenter {
     //private static final String SIGN_IN_URL = "https://youtube.com/activate"; // age restricted, supports search history
     @SuppressLint("StaticFieldLeak")
     private static YTSignInPresenter sInstance;
+    // TV: tras iniciar sesión se abre el selector de cuenta. El módulo móvil lo apaga (la cuenta nueva ya queda activa)
+    public static boolean sShowAccountSelectionOnSuccess = true;
     private final ServiceManager mService;
     private Disposable mSignInAction;
 
@@ -79,7 +81,9 @@ public class YTSignInPresenter extends SignInPresenter {
                                 getView().close();
                             }
 
-                            AccountSelectionPresenter.instance(getContext()).show(true);
+                            if (sShowAccountSelectionOnSuccess) {
+                                AccountSelectionPresenter.instance(getContext()).show(true);
+                            }
                         }
                  );
     }
