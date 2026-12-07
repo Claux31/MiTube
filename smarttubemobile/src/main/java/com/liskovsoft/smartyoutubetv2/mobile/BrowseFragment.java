@@ -129,7 +129,7 @@ public class BrowseFragment extends Fragment implements BrowseView {
     };
     // Ids de las secciones de la barra inferior, en su orden. El resto va al menú lateral.
     private static final int[] BOTTOM_BAR_IDS = {
-            MediaGroup.TYPE_HOME, MediaGroup.TYPE_SHORTS, MediaGroup.TYPE_SUBSCRIPTIONS};
+            MediaGroup.TYPE_HOME, MediaGroup.TYPE_SHORTS, MediaGroup.TYPE_MUSIC};
     private static final int NAV_TEXT = 0xFFFFFFFF;
     private static final int NAV_TEXT_DIM = 0xFFAAAAAA;
     private final List<BrowseSection> mBarSections = new ArrayList<>();
@@ -358,15 +358,15 @@ public class BrowseFragment extends Fragment implements BrowseView {
 
         if (TextUtils.isEmpty(url)) {
             Glide.with(mAccountButton).clear(mAccountButton);
-            mAccountButton.setPadding(0, 0, 0, 0); // ícono de 28dp
+            mAccountButton.setPadding(0, 0, 0, 0); // ícono de 32dp
             mAccountButton.setImageResource(R.drawable.ic_account);
             mAccountButton.setColorFilter(NAV_TEXT_DIM); // como las demás pestañas no seleccionadas
         } else {
-            mAccountButton.setPadding(dp(2), dp(2), dp(2), dp(2)); // avatar de 24dp
+            mAccountButton.setPadding(dp(2), dp(2), dp(2), dp(2)); // avatar de 28dp
             mAccountButton.setColorFilter(null);
             Glide.with(mAccountButton)
                     .load(url)
-                    .override(dp(28), dp(28))
+                    .override(dp(32), dp(32))
                     .circleCrop()
                     .diskCacheStrategy(DiskCacheStrategy.ALL)
                     .into(mAccountButton);
@@ -477,13 +477,20 @@ public class BrowseFragment extends Fragment implements BrowseView {
         item.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
 
         ImageView icon = new ImageView(requireContext());
-        loadSectionIcon(icon, section, 28);
-        item.addView(icon, new LinearLayout.LayoutParams(dp(28), dp(28)));
+        loadSectionIcon(icon, section, 32);
+        item.addView(icon, new LinearLayout.LayoutParams(dp(32), dp(32)));
 
         TextView title = new TextView(requireContext());
         title.setText(sectionTitle(section));
-        title.setTextSize(12);
+        // Suscripciones es la primera fila del menú lateral
+        int subsIndex = indexOfSection(MediaGroup.TYPE_SUBSCRIPTIONS);
+        if (subsIndex != -1) {
+            mDrawerSections.add(mSections.get(subsIndex));
+        }
+
+        title.setTextSize(14);
         title.setMaxLines(1);
+                    || section.getId() == MediaGroup.TYPE_SUBSCRIPTIONS
         title.setEllipsize(TextUtils.TruncateAt.END);
         title.setGravity(Gravity.CENTER);
         item.addView(title);
@@ -501,11 +508,11 @@ public class BrowseFragment extends Fragment implements BrowseView {
         item.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
 
         mAccountButton = new ImageView(requireContext());
-        item.addView(mAccountButton, new LinearLayout.LayoutParams(dp(28), dp(28)));
+        item.addView(mAccountButton, new LinearLayout.LayoutParams(dp(32), dp(32)));
 
         TextView title = new TextView(requireContext());
         title.setText(R.string.mobile_you);
-        title.setTextSize(12);
+        title.setTextSize(14);
         title.setMaxLines(1);
         title.setTextColor(NAV_TEXT_DIM);
         title.setGravity(Gravity.CENTER);
@@ -1119,15 +1126,15 @@ public class BrowseFragment extends Fragment implements BrowseView {
             item.setOrientation(LinearLayout.HORIZONTAL);
             item.setGravity(Gravity.CENTER_VERTICAL);
             item.setPadding(dp(16), 0, dp(16), 0);
-            item.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56)));
+            item.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(64)));
 
             ImageView icon = new ImageView(parent.getContext());
-            LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(28), dp(28));
-            iconParams.setMarginEnd(dp(24));
+            LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(34), dp(34));
+            iconParams.setMarginEnd(dp(28));
             item.addView(icon, iconParams);
 
             TextView title = new TextView(parent.getContext());
-            title.setTextSize(15);
+            title.setTextSize(19);
             title.setMaxLines(1);
             title.setEllipsize(TextUtils.TruncateAt.END);
             item.addView(title);
@@ -1135,31 +1142,31 @@ public class BrowseFragment extends Fragment implements BrowseView {
             return new Holder(item, icon, title);
         }
 
-        /** Cabecera de cuenta: avatar 40dp + nombre y correo; tocarla abre el diálogo de cuenta. */
+        /** Cabecera de cuenta: avatar 48dp + nombre y correo; tocarla abre el diálogo de cuenta. */
         private HeaderHolder createHeader(ViewGroup parent) {
             LinearLayout item = new LinearLayout(parent.getContext());
             item.setOrientation(LinearLayout.HORIZONTAL);
             item.setGravity(Gravity.CENTER_VERTICAL);
-            item.setPadding(dp(16), dp(12), dp(16), dp(12));
+            item.setPadding(dp(16), dp(18), dp(16), dp(18));
             item.setBackgroundResource(selectableBackground());
             item.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
             ImageView avatar = new ImageView(parent.getContext());
-            LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(dp(40), dp(40));
-            ap.setMarginEnd(dp(16));
+            LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(dp(48), dp(48));
+            ap.setMarginEnd(dp(20));
             item.addView(avatar, ap);
 
             LinearLayout texts = new LinearLayout(parent.getContext());
             texts.setOrientation(LinearLayout.VERTICAL);
             TextView name = new TextView(parent.getContext());
-            name.setTextSize(15);
+            name.setTextSize(18);
             name.setTextColor(NAV_TEXT);
             name.setTypeface(null, Typeface.BOLD);
             name.setMaxLines(1);
             name.setEllipsize(TextUtils.TruncateAt.END);
             texts.addView(name);
             TextView email = new TextView(parent.getContext());
-            email.setTextSize(13);
+            email.setTextSize(15);
             email.setTextColor(NAV_TEXT_DIM);
             email.setMaxLines(1);
             email.setEllipsize(TextUtils.TruncateAt.END);
@@ -1187,10 +1194,10 @@ public class BrowseFragment extends Fragment implements BrowseView {
             holder.itemView.setBackgroundColor(selected ? 0xFF272727 : 0);
             boolean avatar = section.getResId() <= 0;
             LinearLayout.LayoutParams ip = (LinearLayout.LayoutParams) holder.icon.getLayoutParams();
-            ip.width = ip.height = dp(avatar ? 32 : 28);
-            ip.setMarginEnd(dp(avatar ? 20 : 24)); // el texto queda alineado con ambos tamaños
+            ip.width = ip.height = dp(avatar ? 40 : 34);
+            ip.setMarginEnd(dp(avatar ? 22 : 28)); // el texto queda alineado con ambos tamaños
             holder.icon.setLayoutParams(ip);
-            loadSectionIcon(holder.icon, section, 32);
+            loadSectionIcon(holder.icon, section, 40);
             tintIcon(holder.icon, section, selected ? NAV_TEXT : NAV_TEXT_DIM);
             holder.itemView.setOnClickListener(v -> onSectionTapped(section.getId()));
         }
@@ -1212,7 +1219,7 @@ public class BrowseFragment extends Fragment implements BrowseView {
             } else {
                 Glide.with(h.avatar)
                         .load(account.getAvatarImageUrl())
-                        .override(dp(40), dp(40))
+                        .override(dp(48), dp(48))
                         .circleCrop()
                         .diskCacheStrategy(DiskCacheStrategy.ALL)
                         .into(h.avatar);

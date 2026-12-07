@@ -15,23 +15,23 @@
         <!-- Barra superior -->
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="56dp"
+            android:layout_height="64dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
             <ImageButton
                 android:id="@+id/menu_button"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
+                android:layout_width="56dp"
+                android:layout_height="56dp"
                 android:background="?android:attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/mobile_menu"
-                android:padding="10dp"
+                android:padding="12dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_menu" />
 
             <ImageView
-                android:layout_width="28dp"
-                android:layout_height="28dp"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
                 android:layout_marginStart="4dp"
                 android:importantForAccessibility="no"
                 android:src="@drawable/ic_logo" />
@@ -43,16 +43,16 @@
                 android:layout_weight="1"
                 android:text="@string/mobile_brand"
                 android:textColor="@color/nav_text"
-                android:textSize="20sp"
+                android:textSize="23sp"
                 android:textStyle="bold" />
 
             <ImageButton
                 android:id="@+id/search_button"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
+                android:layout_width="56dp"
+                android:layout_height="56dp"
                 android:background="?android:attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/mobile_search"
-                android:padding="10dp"
+                android:padding="12dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_search" />
         </LinearLayout>
@@ -114,7 +114,7 @@
         <LinearLayout
             android:id="@+id/bottom_bar"
             android:layout_width="match_parent"
-            android:layout_height="64dp"
+            android:layout_height="72dp"
             android:background="@color/nav_bg"
             android:orientation="horizontal" />
     </LinearLayout>
@@ -122,7 +122,7 @@
     <!-- Menú lateral con el resto de secciones -->
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/drawer_list"
-        android:layout_width="280dp"
+        android:layout_width="304dp"
         android:layout_height="match_parent"
         android:layout_gravity="start"
         android:background="@color/nav_bg"
