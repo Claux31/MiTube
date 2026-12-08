@@ -18,4 +18,10 @@
     <string name="mobile_signin_error_network">Se perdió la conexión a internet. Revisa el Wi‑Fi o los datos y toca Reintentar.</string>
     <string name="mobile_signin_error_generic">No se pudo iniciar sesión. Toca Reintentar.</string>
     <string name="mobile_dialog_close">Cerrar</string>
+    <!-- Pestaña Tú con sesión y recuadro Cuentas con cuentas -->
+    <string name="mobile_you_liked">Videos que me gustan</string>
+    <string name="mobile_you_watch_later">Ver más tarde</string>
+    <string name="mobile_accounts_others">Otras cuentas</string>
+    <string name="mobile_accounts_sign_out">Cerrar sesión</string>
+    <string name="mobile_you_view_channel">Ver canal</string>
 </resources>

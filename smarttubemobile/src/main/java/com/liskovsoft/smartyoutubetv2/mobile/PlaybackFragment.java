@@ -1327,8 +1327,8 @@ public class PlaybackFragment extends Fragment implements PlaybackView {
         if (mLeaving) {
             return;
         }
-        if (mMusicSession && mPlayer != null && prepareFade()) {
-            // Una sola animación hasta la barrita: baja y se funde en ella
+        if (mMusicSession && mPlayer != null && prepareMorph()) {
+            // Una sola animación hasta la barrita: baja transformándose en ella (o, en modo Video, se funde)
             mLeaving = true;
             applyClip();
             float rem = mEndY - mContent.getTranslationY();
@@ -1350,6 +1350,9 @@ public class PlaybackFragment extends Fragment implements PlaybackView {
         // Pase lo que pase con la animación o el cambio de pantalla, de aquí en adelante este reproductor no se dibuja;
         // al mostrarse de nuevo (onLayerShown) se restablece
         mContent.setVisibility(View.INVISIBLE);
+        if (mSong != null) {
+            mSong.closeSheetNow(); // la hoja de Siguientes se desvaneció en el morph: queda cerrada al volver
+        }
         host().hidePlayer();
         // Ya oculto: se deja todo listo para la próxima vez (el recorte y el fundido ya no hacen falta)
         mContent.setTranslationY(0f);
@@ -1390,9 +1393,42 @@ public class PlaybackFragment extends Fragment implements PlaybackView {
         return true;
     }
 
-    /** Posición y fundido por cuadro: opaco hasta el 70 % del recorrido y luego se funde con la barrita que hay debajo. */
+    // Con true, setFadeY hace el morph de la pantalla Canción en la barrita; con false, el fundido de siempre (modo Video)
+    private boolean mMorph;
+
+    /**
+     * Como prepareFade, y además mide el morph (una sola vez) si la pantalla Canción está en modo carátula. El devuelto es
+     * el de prepareFade: false = salida sin barrita; true con mMorph = morph, true sin mMorph = traslación con fundido.
+     */
+    private boolean prepareMorph() {
+        mMorph = false;
+        if (mSong != null) {
+            mSong.morphClear();
+        }
+        if (!prepareFade()) {
+            return false;
+        }
+        MiniPlayerView mini = MiniPlayerView.visibleFor(mContent);
+        ViewGroup parent = (ViewGroup) mContent.getParent();
+        int barTop = BrowseFragment.bottomBarTopOnScreen();
+        if (mini != null && parent != null && barTop >= 0 && mSong != null) {
+            int[] loc = new int[2];
+            parent.getLocationOnScreen(loc);
+            mMorph = mSong.morphPrepare(mini, loc[0] + mContent.getLeft(), loc[1] + mContent.getTop(), barTop);
+        }
+        return true;
+    }
+
+    /**
+     * Posición por cuadro. Morph: el panel baja y sus piezas se transforman en la barrita (el alpha del panel queda en 1).
+     * Sin morph: opaco hasta el 70 % del recorrido y luego se funde con la barrita que hay debajo.
+     */
     private void setFadeY(float y) {
         mContent.setTranslationY(y);
+        if (mMorph) {
+            mSong.morphTo(1f - y / mEndY, y);
+            return;
+        }
         float p = y / mEndY;
         mContent.setAlpha(p < 0.7f ? 1f : Math.max(0f, (1f - p) / 0.3f));
     }
@@ -1468,6 +1504,10 @@ public class PlaybackFragment extends Fragment implements PlaybackView {
     }
 
     private void clearClip() {
+        mMorph = false;
+        if (mSong != null) {
+            mSong.morphClear();
+        }
         ViewGroup parent = (ViewGroup) mContent.getParent();
         if (parent != null) {
             parent.setClipBounds(null);
@@ -1490,7 +1530,7 @@ public class PlaybackFragment extends Fragment implements PlaybackView {
             public boolean onPreDraw() {
                 mContent.getViewTreeObserver().removeOnPreDrawListener(this);
                 int h = mContent.getHeight();
-                if (h > 0 && getContext() != null && fromMini && mMusicSession && mPlayer != null && prepareFade()) {
+                if (h > 0 && getContext() != null && fromMini && mMusicSession && mPlayer != null && prepareMorph()) {
                     mLeaving = true; // bloquea gestos mientras sube
                     applyClip();
                     setFadeY(mEndY);
@@ -1583,7 +1623,7 @@ public class PlaybackFragment extends Fragment implements PlaybackView {
                 if (dy > mSlop && dy > Math.abs(dx)) {
                     mDragging = true;
                     cancelAnims();
-                    mFadeDrag = prepareFade();
+                    mFadeDrag = prepareMorph();
                     applyClip();
                     MotionEvent cancel = MotionEvent.obtain(ev);
                     cancel.setAction(MotionEvent.ACTION_CANCEL);

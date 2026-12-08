@@ -23,6 +23,7 @@
         app:unplayed_color="#40FFFFFF" />
 
     <FrameLayout
+        android:id="@+id/song_times"
         android:layout_width="match_parent"
         android:layout_height="wrap_content">
 
@@ -46,6 +47,7 @@
     </FrameLayout>
 
     <LinearLayout
+        android:id="@+id/song_buttons"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
@@ -79,6 +81,7 @@
             android:scaleType="fitCenter" />
 
         <FrameLayout
+            android:id="@+id/song_play_circle"
             android:layout_width="72dp"
             android:layout_height="72dp"
             android:background="@drawable/bg_play_circle">

@@ -15,6 +15,7 @@ import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentManager;
 import androidx.fragment.app.FragmentTransaction;
 
+import com.liskovsoft.smartyoutubetv2.common.app.views.ChannelUploadsView;
 import com.liskovsoft.smartyoutubetv2.common.app.views.PlaybackView;
 import com.liskovsoft.smartyoutubetv2.common.app.views.ViewManager;
 import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
@@ -35,6 +36,10 @@ public class MainActivity extends MobileActivity {
     private boolean mShowPlayerPending;
     // Pantalla que estaba arriba cuando se pidió el reproductor (Búsqueda, Canal); al bajar se trae de vuelta. null = la principal
     private Class<? extends Activity> mPlayerOrigin;
+    // Llegó un Intent pidiendo la lista de playlist/canal (capa hija de BrowseFragment): se muestra en onResumeFragments
+    private boolean mShowUploadsPending;
+    // Pantalla desde la que se abrió la lista (Búsqueda); al cerrarla con atrás se vuelve a ella. null = la principal
+    private Class<? extends Activity> mUploadsOrigin;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -79,7 +84,28 @@ public class MainActivity extends MobileActivity {
 
     /** Si el Intent trae el extra de ViewManager, hay que mostrar el reproductor. Se consume para no repetirlo al recrearse. */
     private void handleIntent(Intent intent) {
-        if (intent == null || !PlaybackView.class.getName().equals(intent.getStringExtra(ViewManager.EXTRA_SHOW_OVERLAY))) {
+        String overlay = intent != null ? intent.getStringExtra(ViewManager.EXTRA_SHOW_OVERLAY) : null;
+        if (ChannelUploadsView.class.getName().equals(overlay)) {
+            intent.removeExtra(ViewManager.EXTRA_SHOW_OVERLAY);
+            BrowseFragment browse = findBrowse();
+            boolean shown = browse != null && browse.isUploadsShown();
+            if (!shown) {
+                mUploadsOrigin = null;
+            }
+            // Todavía no se llamó a onResume: el tope de la pila de ViewManager es la pantalla de la que se viene
+            Class<? extends Activity> top = ViewManager.instance(this).getTopActivityClass();
+            boolean fromOther = top != null && top != MainActivity.class;
+            if (fromOther) {
+                mUploadsOrigin = top;
+            }
+            // Ya abierta y pedida otra vez desde la principal (el presenter repite startView en cada carga): no se recrea
+            if (shown && !fromOther) {
+                return;
+            }
+            mShowUploadsPending = true;
+            return;
+        }
+        if (intent == null || !PlaybackView.class.getName().equals(overlay)) {
             return;
         }
         intent.removeExtra(ViewManager.EXTRA_SHOW_OVERLAY);
@@ -105,6 +131,28 @@ public class MainActivity extends MobileActivity {
         if (mShowPlayerPending) {
             mShowPlayerPending = false;
             showPlayer();
+        }
+        if (mShowUploadsPending) {
+            mShowUploadsPending = false;
+            BrowseFragment browse = findBrowse();
+            if (browse != null) {
+                browse.showUploads();
+            }
+        }
+    }
+
+    private BrowseFragment findBrowse() {
+        Fragment fragment = getSupportFragmentManager().findFragmentById(R.id.main_frame);
+        return fragment instanceof BrowseFragment ? (BrowseFragment) fragment : null;
+    }
+
+    /** BrowseFragment cerró la lista: con atrás vuelve a la pantalla de origen (Búsqueda); con otra pestaña se olvida. */
+    void onUploadsClosed(boolean returnToOrigin) {
+        Class<? extends Activity> origin = mUploadsOrigin;
+        mUploadsOrigin = null;
+        if (returnToOrigin && origin != null && !isFinishing()) {
+            startActivity(new Intent(this, origin).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+            overridePendingTransition(0, 0);
         }
     }
 

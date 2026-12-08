@@ -25,6 +25,7 @@ import androidx.annotation.NonNull;
 import androidx.core.view.GravityCompat;
 import androidx.drawerlayout.widget.DrawerLayout;
 import androidx.fragment.app.Fragment;
+import androidx.fragment.app.FragmentManager;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -41,6 +42,8 @@ import com.liskovsoft.smartyoutubetv2.common.app.models.errors.PasswordError;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.BrowsePresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.ChannelUploadsPresenter;
+import com.liskovsoft.smartyoutubetv2.common.app.views.ChannelUploadsView;
+import com.liskovsoft.smartyoutubetv2.common.app.views.ViewManager;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.SearchPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.YTSignInPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.settings.AccountSettingsPresenter;
@@ -117,6 +120,11 @@ public class BrowseFragment extends Fragment implements BrowseView {
     }
     private RecyclerView mDrawerList;
     private OnBackPressedCallback mBackCallback;
+    // Lista de playlist/canal (ChannelUploadsFragment, hija en uploads_frame): tapa el contenido pero no las barras de abajo
+    private static final String TAG_UPLOADS = "uploads";
+    private View mUploadsFrame;
+    private OnBackPressedCallback mUploadsBack;
+    private boolean mUploadsShown;
     // Pestaña «Tú» (cuarta de la barra inferior): no es una sección, abre el diálogo de cuenta
     private View mAccountTab;
     private ImageView mAccountButton; // avatar dentro de la pestaña
@@ -144,6 +152,15 @@ public class BrowseFragment extends Fragment implements BrowseView {
     private boolean mPasswordPromptShown;
     private boolean mPasswordErrorShown;
     private View mYouView; // pantalla vacía de «Tú» sin sesión
+    private View mYouAccountView; // pantalla de «Tú» con sesión
+    private View mTopBar; // barra superior; «Tú» con sesión trae la suya
+    private ImageView mYouAvatar;
+    private TextView mYouViewChannel;
+    private YouSection mYouLiked;
+    private YouSection mYouLater;
+    private String mYouListsKey; // cuenta cuyas listas ya se cargaron: se piden una vez por cuenta
+    private TextView mYouName;
+    private TextView mYouHandle;
     private boolean mYouSelected;
     private TextView mErrorMessage;
     private Button mErrorAction;
@@ -177,9 +194,29 @@ public class BrowseFragment extends Fragment implements BrowseView {
         mProgress = root.findViewById(R.id.progress);
         mErrorView = root.findViewById(R.id.error_view);
         mYouView = root.findViewById(R.id.you_view);
+        mYouAccountView = root.findViewById(R.id.you_account_view);
+        mTopBar = root.findViewById(R.id.top_bar);
+        mUploadsFrame = root.findViewById(R.id.uploads_frame);
+        // Al recrearse la Activity el sistema restaura la lista hija, pero sin datos ni presenter: se descarta
+        if (savedInstanceState != null) {
+            Fragment stale = getChildFragmentManager().findFragmentByTag(TAG_UPLOADS);
+            if (stale != null) {
+                getChildFragmentManager().beginTransaction().remove(stale).commitAllowingStateLoss();
+            }
+            mUploadsFrame.setVisibility(View.GONE);
+        }
+        mYouAvatar = root.findViewById(R.id.you_avatar);
+        mYouName = root.findViewById(R.id.you_name);
+        mYouHandle = root.findViewById(R.id.you_handle);
+        mYouViewChannel = root.findViewById(R.id.you_view_channel);
+        mYouViewChannel.setOnClickListener(v -> openOwnChannel());
+        root.findViewById(R.id.you_accounts_pill).setOnClickListener(v -> openAccountDialog());
+        root.findViewById(R.id.you_search).setOnClickListener(v ->
+                SearchPresenter.instance(requireActivity()).startSearch(null));
+        mYouLiked = new YouSection(root, R.id.you_liked, "LL", R.string.mobile_you_liked);
+        mYouLater = new YouSection(root, R.id.you_later, "WL", R.string.mobile_you_watch_later);
         // Abre el recuadro «Cuentas»; desde ahí se añade la cuenta
-        root.findViewById(R.id.you_signin).setOnClickListener(v ->
-                new MobileAccountsDialog(requireActivity()).show());
+        root.findViewById(R.id.you_signin).setOnClickListener(v -> openAccountDialog());
         mErrorMessage = root.findViewById(R.id.error_message);
         mErrorAction = root.findViewById(R.id.error_action);
 
@@ -228,6 +265,15 @@ public class BrowseFragment extends Fragment implements BrowseView {
                 }
             }
         });
+        // Atrás con la lista abierta la cierra. Va antes que el del reproductor (se registra cuando se agrega la capa),
+        // así con el reproductor visible atiende este primero y solo lo baja
+        mUploadsBack = new OnBackPressedCallback(false) {
+            @Override
+            public void handleOnBackPressed() {
+                closeUploads(true);
+            }
+        };
+        requireActivity().getOnBackPressedDispatcher().addCallback(getViewLifecycleOwner(), mUploadsBack);
         // Atrás con el menú abierto solo lo cierra; el callback está activo únicamente mientras está abierto
         mBackCallback = new OnBackPressedCallback(false) {
             @Override
@@ -289,6 +335,11 @@ public class BrowseFragment extends Fragment implements BrowseView {
         mAccountButton = null;
         mAccountTab = null;
         mLastFocusedSectionId = -1; // la vista nueva tiene que volver a pedir su sección
+        // La lista hija se destruye con la vista: ViewManager ya no la tiene como capa visible
+        mUploadsShown = false;
+        mUploadsFrame = null;
+        mUploadsBack = null;
+        ViewManager.instance(requireContext().getApplicationContext()).setOverlayShown(ChannelUploadsView.class, false);
         mDrawer = null;
         mBottomBar = null;
         mDrawerList = null;
@@ -298,6 +349,17 @@ public class BrowseFragment extends Fragment implements BrowseView {
         mProgress = null;
         mErrorView = null;
         mYouView = null;
+        mYouAccountView = null;
+        mTopBar = null;
+        mYouAvatar = null;
+        mYouViewChannel = null;
+        if (mYouLiked != null) mYouLiked.dispose();
+        if (mYouLater != null) mYouLater.dispose();
+        mYouLiked = null;
+        mYouLater = null;
+        mYouListsKey = null;
+        mYouName = null;
+        mYouHandle = null;
         mErrorMessage = null;
         mErrorAction = null;
         mDrawerAdapter = null;
@@ -347,12 +409,9 @@ public class BrowseFragment extends Fragment implements BrowseView {
 
     // ---- Cuenta ----
 
-    /** Con sesión abre el diálogo de cuenta; sin sesión selecciona «Tú» y muestra su pantalla vacía. */
+    /** Selecciona «Tú»: con sesión muestra su pantalla de cuenta; sin sesión, la pantalla vacía. */
     private void onAccountTabTapped() {
-        if (mAccount != null) {
-            openAccountDialog();
-            return;
-        }
+        closeUploads(false);
         if (mDrawer != null) {
             mDrawer.closeDrawer(GravityCompat.START);
         }
@@ -364,17 +423,275 @@ public class BrowseFragment extends Fragment implements BrowseView {
             return;
         }
         mYouSelected = show;
-        if (mYouView != null) {
-            mYouView.setVisibility(show ? View.VISIBLE : View.GONE);
-        }
+        applyYouViews();
         updateBarSelection();
         if (mAccountButton != null && TextUtils.isEmpty(mAccount != null ? mAccount.getAvatarImageUrl() : null)) {
             mAccountButton.setColorFilter(show ? NAV_TEXT : NAV_TEXT_DIM);
         }
     }
 
+    /** Muestra la pantalla de «Tú» que toca según haya sesión o no; con la de sesión se oculta la barra superior. */
+    private void applyYouViews() {
+        boolean session = mAccount != null;
+        if (mYouView != null) {
+            mYouView.setVisibility(mYouSelected && !session ? View.VISIBLE : View.GONE);
+        }
+        if (mYouAccountView != null) {
+            mYouAccountView.setVisibility(mYouSelected && session ? View.VISIBLE : View.GONE);
+        }
+        if (!session) {
+            mYouListsKey = null; // al volver a iniciar sesión se piden de nuevo
+            if (mYouLiked != null) mYouLiked.clear();
+            if (mYouLater != null) mYouLater.clear();
+        } else if (mYouSelected && mYouLiked != null && mYouLater != null && !mAccountKey.equals(mYouListsKey)) {
+            // Primera vez que se ve «Tú» con esta cuenta (o cambió la cuenta): solo la primera página de LL y WL
+            mYouListsKey = mAccountKey;
+            mYouLiked.load();
+            mYouLater.load();
+        }
+        if (mTopBar != null) {
+            // Con la lista abierta ella trae su propia cabecera (título y atrás)
+            mTopBar.setVisibility(mUploadsShown || (mYouSelected && session) ? View.GONE : View.VISIBLE);
+        }
+    }
+
+    // ---- Lista de playlist/canal (capa hija) ----
+
+    boolean isUploadsShown() {
+        return mUploadsShown;
+    }
+
+    /** Muestra la lista (nueva): si ya había una la reemplaza, así vuelve a leer de dónde se abrió (Música o no). */
+    void showUploads() {
+        if (mUploadsFrame == null) {
+            return;
+        }
+        FragmentManager fm = getChildFragmentManager();
+        Fragment old = fm.findFragmentByTag(TAG_UPLOADS);
+        // Primero se quita y luego se agrega (transacciones separadas): así el onDestroyView de la vieja
+        // no corta la carga que arranca la nueva
+        if (old != null) {
+            commitSafely(fm.beginTransaction().remove(old));
+        }
+        commitSafely(fm.beginTransaction().add(R.id.uploads_frame, new ChannelUploadsFragment(), TAG_UPLOADS));
+        setUploadsShown(true);
+    }
+
+    /** Cierra la lista. returnToOrigin: vuelve a la pantalla desde la que se abrió (Búsqueda) si la hubo. */
+    void closeUploads(boolean returnToOrigin) {
+        if (!mUploadsShown) {
+            return;
+        }
+        FragmentManager fm = getChildFragmentManager();
+        Fragment current = fm.findFragmentByTag(TAG_UPLOADS);
+        if (current != null) {
+            commitSafely(fm.beginTransaction().remove(current));
+        }
+        setUploadsShown(false);
+        // El usuario salió a propósito: el presenter descarta su caché (igual que al cerrar la antigua Activity)
+        ChannelUploadsPresenter.instance(requireContext()).onFinish();
+        if (getActivity() instanceof MainActivity) {
+            ((MainActivity) getActivity()).onUploadsClosed(returnToOrigin);
+        }
+    }
+
+    private void setUploadsShown(boolean shown) {
+        mUploadsShown = shown;
+        if (mUploadsFrame != null) {
+            mUploadsFrame.setVisibility(shown ? View.VISIBLE : View.GONE);
+        }
+        if (mUploadsBack != null) {
+            mUploadsBack.setEnabled(shown);
+        }
+        ViewManager.instance(requireContext().getApplicationContext()).setOverlayShown(ChannelUploadsView.class, shown);
+        if (mTopBar != null) {
+            mTopBar.setVisibility(shown || (mYouSelected && mAccount != null) ? View.GONE : View.VISIBLE);
+        }
+    }
+
+    private static void commitSafely(androidx.fragment.app.FragmentTransaction transaction) {
+        try {
+            transaction.commitNowAllowingStateLoss();
+        } catch (IllegalStateException e) {
+            // «FragmentManager is already executing transactions»: se pidió desde un ciclo de vida
+            transaction.commitAllowingStateLoss();
+        }
+    }
+
+    private void bindYouAccount() {
+        if (mYouName == null || mYouAvatar == null || mYouHandle == null) {
+            return;
+        }
+        Account account = mAccount;
+        if (account == null) {
+            return;
+        }
+        mYouName.setText(!TextUtils.isEmpty(account.getName()) ? account.getName() : account.getEmail());
+        String handle = account.getChannelName();
+        mYouHandle.setText(handle);
+        mYouHandle.setVisibility(TextUtils.isEmpty(handle) ? View.GONE : View.VISIBLE);
+        if (mYouViewChannel != null) {
+            mYouViewChannel.setVisibility(TextUtils.isEmpty(handle) ? View.GONE : View.VISIBLE); // sin @ no hay a dónde ir
+        }
+        if (TextUtils.isEmpty(account.getAvatarImageUrl())) {
+            Glide.with(mYouAvatar).clear(mYouAvatar);
+            mYouAvatar.setImageResource(R.drawable.ic_account);
+        } else {
+            Glide.with(mYouAvatar)
+                    .load(account.getAvatarImageUrl())
+                    .override(dp(80), dp(80))
+                    .circleCrop()
+                    .diskCacheStrategy(DiskCacheStrategy.ALL)
+                    .into(mYouAvatar);
+        }
+    }
+
+    /** Abre «Videos que me gustan» (LL) o «Ver más tarde» (WL) en la pantalla de lista que ya usa la app. */
+    private void openLibraryList(String playlistId, int titleRes) {
+        ChannelUploadsPresenter.instance(requireContext()).openChannel(libraryList(playlistId, titleRes));
+    }
+
+    /**
+     * «Ver canal»: la app móvil no tiene pantalla de canal y no se conoce el id UC… propio, así que se abren los
+     * videos propios (TYPE_MY_VIDEOS) en la pantalla de lista. Si no hay ninguno, se abre el canal en el navegador.
+     */
+    private void openOwnChannel() {
+        final String handle = mAccount != null ? mAccount.getChannelName() : null;
+        if (TextUtils.isEmpty(handle) || mYouViewChannel == null) {
+            return;
+        }
+        com.liskovsoft.youtubeapi.service.YouTubeServiceManager.instance().getContentService().getMyVideosObserve().subscribe(
+                group -> mYouViewChannel.post(() -> {
+                    if (group == null || group.getMediaItems() == null || group.getMediaItems().isEmpty()) {
+                        openChannelInBrowser(handle);
+                        return;
+                    }
+                    ChannelUploadsPresenter presenter = ChannelUploadsPresenter.instance(requireContext());
+                    presenter.clear();
+                    presenter.update(group);
+                }),
+                error -> mYouViewChannel.post(() -> openChannelInBrowser(handle)));
+    }
+
+    private void openChannelInBrowser(String handle) {
+        String path = handle.startsWith("@") ? handle : "@" + handle;
+        startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,
+                android.net.Uri.parse("https://www.youtube.com/" + path)));
+    }
+
+    private Video libraryList(String playlistId, int titleRes) {
+        Video list = new Video();
+        list.playlistId = playlistId;
+        list.title = getString(titleRes);
+        return list;
+    }
+
+    /**
+     * Sección de «Tú»: encabezado con › y carrusel con la primera página de una lista (LL o WL).
+     * Se oculta si la lista no trae videos. Reproducir sigue el mismo camino que onVideoClicked.
+     */
+    private class YouSection {
+        private static final int MAX = 20;
+        private final View mRoot;
+        private final String mPlaylistId;
+        private final int mTitleRes;
+        private final List<Video> mItems = new ArrayList<>();
+        private final RecyclerView.Adapter<VideoCardBinder.Holder> mAdapter = new RecyclerView.Adapter<VideoCardBinder.Holder>() {
+            private final int mThumbW = dp(160);
+            private final int mThumbH = mThumbW * 9 / 16;
+
+            @NonNull
+            @Override
+            public VideoCardBinder.Holder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+                return new VideoCardBinder.Holder(LayoutInflater.from(parent.getContext())
+                        .inflate(R.layout.item_you_card, parent, false));
+            }
+
+            @Override
+            public void onBindViewHolder(@NonNull VideoCardBinder.Holder holder, int position) {
+                Video video = mItems.get(position);
+                holder.title.setText(video.getTitle());
+                holder.channel.setText(video.getAuthor());
+                VideoCardBinder.bindBadge(holder.badge, video);
+                if (video.percentWatched > 0) {
+                    holder.progress.setProgress(Math.min(100, Math.round(video.percentWatched)));
+                    holder.progress.setVisibility(View.VISIBLE);
+                } else {
+                    holder.progress.setVisibility(View.GONE);
+                }
+                Glide.with(holder.thumb)
+                        .load(video.getCardImageUrl())
+                        .override(mThumbW, mThumbH)
+                        .centerCrop()
+                        .diskCacheStrategy(DiskCacheStrategy.ALL)
+                        .into(holder.thumb);
+                holder.itemView.setOnClickListener(v -> {
+                    PlaybackFragment.sOpenedFromMusic = false;
+                    PlaybackFragment.sOriginFresh = true;
+                    if (mBrowsePresenter != null) {
+                        mBrowsePresenter.onVideoItemClicked(video);
+                    }
+                });
+            }
+
+            @Override
+            public void onViewRecycled(@NonNull VideoCardBinder.Holder holder) {
+                Glide.with(holder.thumb).clear(holder.thumb);
+            }
+
+            @Override
+            public int getItemCount() {
+                return mItems.size();
+            }
+        };
+        private io.reactivex.disposables.Disposable mAction;
+
+        YouSection(View root, int rootId, String playlistId, int titleRes) {
+            mRoot = root.findViewById(rootId);
+            mPlaylistId = playlistId;
+            mTitleRes = titleRes;
+            RecyclerView list = mRoot.findViewById(R.id.you_carousel);
+            list.setLayoutManager(new LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false));
+            list.setAdapter(mAdapter);
+            mRoot.findViewById(R.id.you_header).setOnClickListener(v -> openLibraryList(mPlaylistId, mTitleRes));
+        }
+
+        void load() {
+            dispose();
+            // Mismo servicio que la vista de playlist (primera página)
+            mAction = ChannelUploadsPresenter.instance(requireContext())
+                    .obtainUploadsObservable(libraryList(mPlaylistId, mTitleRes))
+                    .subscribe(group -> mRoot.post(() -> show(group)), error -> mRoot.post(this::clear));
+        }
+
+        private void show(MediaGroup group) {
+            mItems.clear();
+            List<Video> videos = group != null ? VideoGroup.from(group).getVideos() : null;
+            if (videos != null) {
+                mItems.addAll(videos.subList(0, Math.min(MAX, videos.size())));
+            }
+            mAdapter.notifyDataSetChanged();
+            mRoot.setVisibility(mItems.isEmpty() ? View.GONE : View.VISIBLE);
+        }
+
+        void clear() {
+            dispose();
+            mItems.clear();
+            mAdapter.notifyDataSetChanged();
+            mRoot.setVisibility(View.GONE);
+        }
+
+        void dispose() {
+            if (mAction != null) {
+                mAction.dispose();
+                mAction = null;
+            }
+        }
+    }
+
+    /** Recuadro «Cuentas» (cambiar de cuenta, añadir, cerrar sesión). */
     private void openAccountDialog() {
-        AccountSettingsPresenter.instance(requireActivity()).show();
+        new MobileAccountsDialog(requireActivity()).show();
     }
 
     /**
@@ -394,12 +711,10 @@ public class BrowseFragment extends Fragment implements BrowseView {
         String name = hasAccount ? account.getName() : null;
         mAccountKey = hasAccount ? name + "|" + url + "|" + account.getEmail() : "";
 
-        if (hasAccount && mYouSelected) {
-            // Se inició sesión con la pantalla vacía visible: se oculta y se vuelve a Inicio para no dejar hueco
-            showYouScreen(false);
-            if (indexOfSection(MediaGroup.TYPE_HOME) != -1) {
-                onSectionTapped(MediaGroup.TYPE_HOME);
-            }
+        // «Tú» sigue seleccionada al iniciar/cerrar sesión o cambiar de cuenta: cambia la pantalla y se refrescan sus datos
+        applyYouViews();
+        if (hasAccount) {
+            bindYouAccount();
         }
 
         if (TextUtils.isEmpty(url)) {
@@ -671,6 +986,8 @@ public class BrowseFragment extends Fragment implements BrowseView {
 
     /** Toque explícito del usuario en una sección (barra o menú): siempre carga, aunque sea la actual. */
     private void onSectionTapped(int sectionId) {
+        // Tocar una sección cierra la lista abierta (sin volver a Búsqueda: el usuario eligió quedarse aquí)
+        closeUploads(false);
         if (mDrawer != null) {
             mDrawer.closeDrawer(GravityCompat.START);
         }
@@ -1347,7 +1664,7 @@ public class BrowseFragment extends Fragment implements BrowseView {
         PlaybackFragment.sOpenedFromMusic = mSelectedSectionId == MediaGroup.TYPE_MUSIC;
         PlaybackFragment.sOriginFresh = true;
         if (isList && PlaybackFragment.sOpenedFromMusic && video.hasVideo()) {
-            // Mix de Música: pantalla de lista (ChannelUploadsActivity) en modo música, no el primer tema suelto
+            // Mix de Música: pantalla de lista (ChannelUploadsFragment) en modo música, no el primer tema suelto
             ChannelUploadsPresenter.instance(requireContext()).openChannel(video);
             return;
         }

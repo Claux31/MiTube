@@ -7,4 +7,6 @@ public interface Account {
     String getAvatarImageUrl();
     boolean isSelected();
     boolean isEmpty();
+    /** @handle del canal (p. ej. «@usuario»); null si no se conoce. Lo implementan las cuentas de YouTube. */
+    default String getChannelName() { return null; }
 }

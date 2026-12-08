@@ -187,7 +187,7 @@ final class VideoCardBinder {
         });
     }
 
-    private static void bindBadge(TextView badge, Video video) {
+    static void bindBadge(TextView badge, Video video) {
         String text = null;
         boolean live = false;
 

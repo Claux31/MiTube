@@ -32,6 +32,7 @@ import com.liskovsoft.youtubeapi.service.YouTubeServiceManager;
 
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.Stack;
@@ -60,7 +61,8 @@ public class ViewManager {
     // Vistas «capa»: viven como Fragment dentro de una Activity anfitriona en vez de ser una Activity propia (móvil: el reproductor).
     // Van aparte de mViewMapping para que getView(activity) siga devolviendo la vista normal de la anfitriona
     private final Map<Class<?>, Class<? extends Activity>> mOverlayHosts = new HashMap<>();
-    private final Set<Class<?>> mOverlayShown = new HashSet<>();
+    // Con orden de aparición: la última capa mostrada es la de arriba (reproductor sobre lista)
+    private final Set<Class<?>> mOverlayShown = new LinkedHashSet<>();
 
     private ViewManager(Context context) {
         mContext = context;
@@ -101,6 +103,7 @@ public class ViewManager {
     /** La anfitriona avisa si la capa está visible (true al mostrarse, false al ocultarse o cerrarse). */
     public void setOverlayShown(Class<?> viewClass, boolean shown) {
         if (shown) {
+            mOverlayShown.remove(viewClass); // se vuelve a insertar al final: pasa a ser la de más arriba
             mOverlayShown.add(viewClass);
         } else {
             mOverlayShown.remove(viewClass);
@@ -438,10 +441,15 @@ public class ViewManager {
         }
 
         // Capa visible sobre la anfitriona que está arriba: manda la capa, no la vista normal de la Activity
-        for (Map.Entry<Class<?>, Class<? extends Activity>> entry: mOverlayHosts.entrySet()) {
-            if (entry.getValue() == topActivity && mOverlayShown.contains(entry.getKey())) {
-                return entry.getKey();
+        // Si hay varias en la misma anfitriona, gana la mostrada más recientemente
+        Class<?> topOverlay = null;
+        for (Class<?> shown : mOverlayShown) {
+            if (mOverlayHosts.get(shown) == topActivity) {
+                topOverlay = shown;
             }
+        }
+        if (topOverlay != null) {
+            return topOverlay;
         }
 
         for (Map.Entry<Class<?>, Class<? extends Activity>> entry: mViewMapping.entrySet()) {

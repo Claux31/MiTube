@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.Intent;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -43,6 +44,9 @@ public class MiniPlayerView extends FrameLayout {
     private static final long TICK_MS = 1000;
 
     private static MediaSessionCompat.Token sToken;
+    // Color de la carátula (el mismo del fondo del reproductor): arriba y a 96dp del borde superior del degradado. 0 = sin paleta
+    private static int sColorTop;
+    private static int sColorMini;
     /** Barras con ventana visible (normalmente una). */
     private static final List<MiniPlayerView> sActive = new ArrayList<>();
 
@@ -66,6 +70,8 @@ public class MiniPlayerView extends FrameLayout {
     private VelocityTracker mVelocity;
     private final ImageButton mClose;
     private boolean mOpenedByDrag;
+    private int mAppliedTop;
+    private int mAppliedMini;
 
     private final MediaControllerCompat.Callback mCallback = new MediaControllerCompat.Callback() {
         @Override
@@ -96,10 +102,19 @@ public class MiniPlayerView extends FrameLayout {
 
     public MiniPlayerView(Context context, @Nullable AttributeSet attrs) {
         super(context, attrs);
-        setBackgroundColor(0xFF212121);
+        applyColors();
         setVisibility(GONE);
         inflate(context, R.layout.view_mini_player, this);
         mArt = findViewById(R.id.mini_art);
+        // Carátula con esquinas de 8dp
+        final float radius = 8 * context.getResources().getDisplayMetrics().density;
+        mArt.setOutlineProvider(new android.view.ViewOutlineProvider() {
+            @Override
+            public void getOutline(View view, android.graphics.Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), radius);
+            }
+        });
+        mArt.setClipToOutline(true);
         mTitle = findViewById(R.id.mini_title);
         mArtist = findViewById(R.id.mini_artist);
         mToggle = findViewById(R.id.mini_toggle);
@@ -229,15 +244,84 @@ public class MiniPlayerView extends FrameLayout {
      * hasta quedar justo ahí y se funde en ella.
      */
     static int visibleTopOnScreen(View ref) {
+        MiniPlayerView view = visibleFor(ref);
+        if (view == null) {
+            return -1;
+        }
+        int[] loc = new int[2];
+        view.getLocationOnScreen(loc);
+        return loc[1];
+    }
+
+    /** Barrita visible de la misma ventana que ref (null si no hay). */
+    @Nullable
+    static MiniPlayerView visibleFor(View ref) {
         for (MiniPlayerView view : sActive) {
             if (view.getVisibility() == VISIBLE && view.isAttachedToWindow() && view.getHeight() > 0
                     && view.getRootView() == ref.getRootView()) {
-                int[] loc = new int[2];
-                view.getLocationOnScreen(loc);
-                return loc[1];
+                return view;
             }
         }
-        return -1;
+        return null;
+    }
+
+    /**
+     * Rects en pantalla de las piezas de la barrita, para el morph del reproductor (se llama una vez por gesto).
+     * out[0..3] carátula (izquierda, arriba, ancho, alto); out[4..7] título y out[8..11] artista (izquierda del
+     * TEXTO, arriba, borde derecho, alto); out[12..15] pausa; out[16..19] cerrar; out[20] borde superior de la barrita.
+     */
+    void measureParts(float[] out) {
+        int[] loc = new int[2];
+        getLocationOnScreen(loc);
+        out[20] = loc[1];
+        rect(mArt, out, 0, false, loc);
+        rect(mTitle, out, 4, true, loc);
+        rect(mArtist, out, 8, true, loc);
+        rect(mToggle, out, 12, false, loc);
+        rect(mClose, out, 16, false, loc);
+    }
+
+    private static void rect(View v, float[] out, int at, boolean text, int[] loc) {
+        v.getLocationOnScreen(loc);
+        if (text) {
+            out[at] = loc[0] + ((TextView) v).getTotalPaddingLeft();
+            out[at + 1] = loc[1];
+            out[at + 2] = loc[0] + v.getWidth();
+        } else {
+            out[at] = loc[0];
+            out[at + 1] = loc[1];
+            out[at + 2] = v.getWidth();
+        }
+        out[at + 3] = v.getHeight();
+    }
+
+    /**
+     * Color de la carátula que publica la pantalla del reproductor: la barrita se pinta con el mismo degradado, de top hasta
+     * atMini (el color del reproductor a 96dp de su borde superior) para empalmar con él cuando baja del todo.
+     * top = 0 quita la paleta (gris de siempre).
+     */
+    static void setColors(int top, int atMini) {
+        if (top == sColorTop && atMini == sColorMini) {
+            return;
+        }
+        sColorTop = top;
+        sColorMini = atMini;
+        for (MiniPlayerView view : sActive) {
+            view.applyColors();
+        }
+    }
+
+    private void applyColors() {
+        if (sColorTop == mAppliedTop && sColorMini == mAppliedMini && getBackground() != null) {
+            return;
+        }
+        mAppliedTop = sColorTop;
+        mAppliedMini = sColorMini;
+        if (sColorTop == 0) {
+            setBackgroundColor(0xFF212121);
+        } else {
+            setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{sColorTop, sColorMini}));
+        }
     }
 
     /** null = ya no hay música: todas las barras visibles se ocultan. */
@@ -246,6 +330,10 @@ public class MiniPlayerView extends FrameLayout {
             return;
         }
         sToken = token;
+        if (token == null) {
+            sColorTop = 0; // la próxima música empieza sin color de la anterior
+            sColorMini = 0;
+        }
         for (MiniPlayerView view : new ArrayList<>(sActive)) {
             view.sync();
         }
@@ -293,6 +381,7 @@ public class MiniPlayerView extends FrameLayout {
     }
 
     private void sync() {
+        applyColors();
         if (sToken == null) {
             disconnect();
             setVisibility(GONE);
