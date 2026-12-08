@@ -81,7 +81,7 @@ public class MobileApplication extends Application implements Configuration.Prov
         viewManager.register(AppDialogView.class, MobileAppDialogActivity.class, MainActivity.class); // selector de cuentas y otros diálogos
         viewManager.registerOverlay(PlaybackView.class, MainActivity.class); // reproductor: capa (fragmento) dentro de la principal
         viewManager.registerOverlay(ChannelUploadsView.class, MainActivity.class); // lista de playlist/Mix/álbum: capa hija de BrowseFragment dentro de la principal
-        viewManager.register(SearchView.class, SearchActivity.class, MainActivity.class); // buscador, vuelve a la principal
+        viewManager.registerOverlay(SearchView.class, MainActivity.class); // buscador: capa hija de BrowseFragment dentro de la principal
         // La principal ya no es singleInstance (comparte task): REORDER_TO_FRONT trae la instancia viva al frente
         // en vez de crear otra y sin tocar lo que hay encima ni debajo
         viewManager.setLaunchFlags(MainActivity.class, Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);

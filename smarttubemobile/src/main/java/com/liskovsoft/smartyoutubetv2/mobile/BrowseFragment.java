@@ -43,6 +43,7 @@ import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.BrowsePresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.ChannelUploadsPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.views.ChannelUploadsView;
+import com.liskovsoft.smartyoutubetv2.common.app.views.SearchView;
 import com.liskovsoft.smartyoutubetv2.common.app.views.ViewManager;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.SearchPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.YTSignInPresenter;
@@ -125,6 +126,16 @@ public class BrowseFragment extends Fragment implements BrowseView {
     private View mUploadsFrame;
     private OnBackPressedCallback mUploadsBack;
     private boolean mUploadsShown;
+    // Buscador (SearchFragment, hijo en search_frame): va debajo de la lista de uploads y encima del contenido
+    private static final String TAG_SEARCH = "search";
+    private View mSearchFrame;
+    private OnBackPressedCallback mSearchBack;
+    private boolean mSearchShown;
+    // Pantalla de actualización (UpdateFragment, hija en update_frame): tapa el contenido, no las barras de abajo
+    private static final String TAG_UPDATE = "update";
+    private View mUpdateFrame;
+    private OnBackPressedCallback mUpdateBack;
+    private boolean mUpdateShown;
     // Pestaña «Tú» (cuarta de la barra inferior): no es una sección, abre el diálogo de cuenta
     private View mAccountTab;
     private ImageView mAccountButton; // avatar dentro de la pestaña
@@ -197,13 +208,25 @@ public class BrowseFragment extends Fragment implements BrowseView {
         mYouAccountView = root.findViewById(R.id.you_account_view);
         mTopBar = root.findViewById(R.id.top_bar);
         mUploadsFrame = root.findViewById(R.id.uploads_frame);
+        mSearchFrame = root.findViewById(R.id.search_frame);
+        mUpdateFrame = root.findViewById(R.id.update_frame);
         // Al recrearse la Activity el sistema restaura la lista hija, pero sin datos ni presenter: se descarta
         if (savedInstanceState != null) {
+            Fragment staleSearch = getChildFragmentManager().findFragmentByTag(TAG_SEARCH);
+            if (staleSearch != null) {
+                getChildFragmentManager().beginTransaction().remove(staleSearch).commitAllowingStateLoss();
+            }
+            mSearchFrame.setVisibility(View.GONE);
             Fragment stale = getChildFragmentManager().findFragmentByTag(TAG_UPLOADS);
             if (stale != null) {
                 getChildFragmentManager().beginTransaction().remove(stale).commitAllowingStateLoss();
             }
             mUploadsFrame.setVisibility(View.GONE);
+            Fragment staleUpdate = getChildFragmentManager().findFragmentByTag(TAG_UPDATE);
+            if (staleUpdate != null) {
+                getChildFragmentManager().beginTransaction().remove(staleUpdate).commitAllowingStateLoss();
+            }
+            mUpdateFrame.setVisibility(View.GONE);
         }
         mYouAvatar = root.findViewById(R.id.you_avatar);
         mYouName = root.findViewById(R.id.you_name);
@@ -211,8 +234,10 @@ public class BrowseFragment extends Fragment implements BrowseView {
         mYouViewChannel = root.findViewById(R.id.you_view_channel);
         mYouViewChannel.setOnClickListener(v -> openOwnChannel());
         root.findViewById(R.id.you_accounts_pill).setOnClickListener(v -> openAccountDialog());
-        root.findViewById(R.id.you_search).setOnClickListener(v ->
-                SearchPresenter.instance(requireActivity()).startSearch(null));
+        root.findViewById(R.id.you_search).setOnClickListener(v -> {
+            SearchFragment.sFromMusic = false;
+            SearchPresenter.instance(requireActivity()).startSearch(null);
+        });
         mYouLiked = new YouSection(root, R.id.you_liked, "LL", R.string.mobile_you_liked);
         mYouLater = new YouSection(root, R.id.you_later, "WL", R.string.mobile_you_watch_later);
         // Abre el recuadro «Cuentas»; desde ahí se añade la cuenta
@@ -225,9 +250,11 @@ public class BrowseFragment extends Fragment implements BrowseView {
         mDrawerList.setAdapter(mDrawerAdapter);
 
         root.findViewById(R.id.menu_button).setOnClickListener(v -> mDrawer.openDrawer(GravityCompat.START));
-        // Buscador: abre SearchActivity con el campo vacío (sin texto no lanza ninguna búsqueda)
-        root.findViewById(R.id.search_button).setOnClickListener(v ->
-                SearchPresenter.instance(requireActivity()).startSearch(null));
+        // Buscador: abre SearchFragment (capa) con el campo vacío (sin texto no lanza ninguna búsqueda)
+        root.findViewById(R.id.search_button).setOnClickListener(v -> {
+            SearchFragment.sFromMusic = isMusic();
+            SearchPresenter.instance(requireActivity()).startSearch(null);
+        });
         // Cuenta: el diálogo de ajustes de cuenta de :common (elegir cuenta, iniciar y cerrar sesión)
         mAccountTab = createAccountTab();
         refreshAccount();
@@ -265,6 +292,27 @@ public class BrowseFragment extends Fragment implements BrowseView {
                 }
             }
         });
+        // Atrás con el buscador abierto: primero oculta sus sugerencias y luego lo cierra. Se registra antes que el de la
+        // lista para que una lista abierta desde el buscador atienda primero y al cerrarla se vuelva a él
+        mSearchBack = new OnBackPressedCallback(false) {
+            @Override
+            public void handleOnBackPressed() {
+                Fragment search = getChildFragmentManager().findFragmentByTag(TAG_SEARCH);
+                if (search instanceof SearchFragment && ((SearchFragment) search).handleBack()) {
+                    return;
+                }
+                closeSearch();
+            }
+        };
+        requireActivity().getOnBackPressedDispatcher().addCallback(getViewLifecycleOwner(), mSearchBack);
+        // Atrás con la pantalla de actualización abierta la cierra
+        mUpdateBack = new OnBackPressedCallback(false) {
+            @Override
+            public void handleOnBackPressed() {
+                closeUpdate();
+            }
+        };
+        requireActivity().getOnBackPressedDispatcher().addCallback(getViewLifecycleOwner(), mUpdateBack);
         // Atrás con la lista abierta la cierra. Va antes que el del reproductor (se registra cuando se agrega la capa),
         // así con el reproductor visible atiende este primero y solo lo baja
         mUploadsBack = new OnBackPressedCallback(false) {
@@ -339,7 +387,14 @@ public class BrowseFragment extends Fragment implements BrowseView {
         mUploadsShown = false;
         mUploadsFrame = null;
         mUploadsBack = null;
+        mSearchShown = false;
+        mSearchFrame = null;
+        mSearchBack = null;
+        mUpdateShown = false;
+        mUpdateFrame = null;
+        mUpdateBack = null;
         ViewManager.instance(requireContext().getApplicationContext()).setOverlayShown(ChannelUploadsView.class, false);
+        ViewManager.instance(requireContext().getApplicationContext()).setOverlayShown(SearchView.class, false);
         mDrawer = null;
         mBottomBar = null;
         mDrawerList = null;
@@ -412,6 +467,8 @@ public class BrowseFragment extends Fragment implements BrowseView {
     /** Selecciona «Tú»: con sesión muestra su pantalla de cuenta; sin sesión, la pantalla vacía. */
     private void onAccountTabTapped() {
         closeUploads(false);
+        closeSearch();
+        closeUpdate();
         if (mDrawer != null) {
             mDrawer.closeDrawer(GravityCompat.START);
         }
@@ -451,7 +508,7 @@ public class BrowseFragment extends Fragment implements BrowseView {
         }
         if (mTopBar != null) {
             // Con la lista abierta ella trae su propia cabecera (título y atrás)
-            mTopBar.setVisibility(mUploadsShown || (mYouSelected && session) ? View.GONE : View.VISIBLE);
+            mTopBar.setVisibility(mUploadsShown || mSearchShown || mUpdateShown || (mYouSelected && session) ? View.GONE : View.VISIBLE);
         }
     }
 
@@ -473,6 +530,7 @@ public class BrowseFragment extends Fragment implements BrowseView {
         if (old != null) {
             commitSafely(fm.beginTransaction().remove(old));
         }
+        closeUpdate();
         commitSafely(fm.beginTransaction().add(R.id.uploads_frame, new ChannelUploadsFragment(), TAG_UPLOADS));
         setUploadsShown(true);
     }
@@ -505,7 +563,110 @@ public class BrowseFragment extends Fragment implements BrowseView {
         }
         ViewManager.instance(requireContext().getApplicationContext()).setOverlayShown(ChannelUploadsView.class, shown);
         if (mTopBar != null) {
-            mTopBar.setVisibility(shown || (mYouSelected && mAccount != null) ? View.GONE : View.VISIBLE);
+            mTopBar.setVisibility(shown || mSearchShown || mUpdateShown || (mYouSelected && mAccount != null) ? View.GONE : View.VISIBLE);
+        }
+    }
+
+    // ---- Pantalla de actualización (capa hija) ----
+
+    /** Abre la pantalla de actualización (desde el menú lateral). */
+    void showUpdate() {
+        if (mUpdateFrame == null || mUpdateShown || UpdateChecker.offer() == null) {
+            return;
+        }
+        closeUploads(false);
+        closeSearch();
+        commitSafely(getChildFragmentManager().beginTransaction().add(R.id.update_frame, new UpdateFragment(), TAG_UPDATE));
+        setUpdateShown(true);
+    }
+
+    void closeUpdate() {
+        if (!mUpdateShown) {
+            return;
+        }
+        FragmentManager fm = getChildFragmentManager();
+        Fragment current = fm.findFragmentByTag(TAG_UPDATE);
+        if (current != null) {
+            commitSafely(fm.beginTransaction().remove(current));
+        }
+        setUpdateShown(false);
+    }
+
+    private void setUpdateShown(boolean shown) {
+        mUpdateShown = shown;
+        if (mUpdateFrame != null) {
+            mUpdateFrame.setVisibility(shown ? View.VISIBLE : View.GONE);
+        }
+        if (mUpdateBack != null) {
+            mUpdateBack.setEnabled(shown);
+        }
+        if (mTopBar != null) {
+            mTopBar.setVisibility(shown || mUploadsShown || mSearchShown || (mYouSelected && mAccount != null) ? View.GONE : View.VISIBLE);
+        }
+    }
+
+    /** MainActivity: terminó la consulta en segundo plano y cambió la oferta; el menú la muestra u oculta. */
+    void onUpdateOfferChanged() {
+        if (mDrawerAdapter != null) {
+            mDrawerAdapter.notifyDataSetChanged();
+        }
+    }
+
+    // ---- Buscador (capa hija) ----
+
+    boolean isSearchShown() {
+        return mSearchShown;
+    }
+
+    /** Muestra el buscador (nuevo). Si ya estaba abierto no hace nada: conserva texto y resultados. */
+    void showSearch() {
+        if (mSearchFrame == null || mSearchShown) {
+            return;
+        }
+        closeUpdate();
+        commitSafely(getChildFragmentManager().beginTransaction().add(R.id.search_frame, new SearchFragment(), TAG_SEARCH));
+        setSearchShown(true);
+    }
+
+    /** Cierra el buscador y vuelve a la pantalla principal. */
+    void closeSearch() {
+        if (!mSearchShown) {
+            return;
+        }
+        // Una lista abierta desde el buscador no tiene sentido sin él
+        closeUploads(false);
+        FragmentManager fm = getChildFragmentManager();
+        Fragment current = fm.findFragmentByTag(TAG_SEARCH);
+        if (current instanceof SearchFragment) {
+            ((SearchFragment) current).prepareClose();
+        }
+        if (current != null) {
+            commitSafely(fm.beginTransaction().remove(current));
+        }
+        setSearchShown(false);
+        setBottomBarHidden(false);
+        // El usuario salió a propósito: el presenter descarta el texto y los filtros (como al cerrar la antigua Activity)
+        SearchPresenter.instance(requireActivity()).onFinish();
+    }
+
+    private void setSearchShown(boolean shown) {
+        mSearchShown = shown;
+        if (mSearchFrame != null) {
+            mSearchFrame.setVisibility(shown ? View.VISIBLE : View.GONE);
+        }
+        if (mSearchBack != null) {
+            mSearchBack.setEnabled(shown);
+        }
+        ViewManager.instance(requireContext().getApplicationContext()).setOverlayShown(SearchView.class, shown);
+        if (mTopBar != null) {
+            mTopBar.setVisibility(shown || mUploadsShown || mUpdateShown || (mYouSelected && mAccount != null) ? View.GONE : View.VISIBLE);
+        }
+    }
+
+    /** El buscador la esconde con el teclado abierto (sin esto subiría sobre el teclado). */
+    void setBottomBarHidden(boolean hidden) {
+        if (mBottomBar != null) {
+            mBottomBar.setVisibility(hidden ? View.GONE : View.VISIBLE);
         }
     }
 
@@ -653,6 +814,7 @@ public class BrowseFragment extends Fragment implements BrowseView {
             RecyclerView list = mRoot.findViewById(R.id.you_carousel);
             list.setLayoutManager(new LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false));
             list.setAdapter(mAdapter);
+            ((TextView) mRoot.findViewById(R.id.you_section_title)).setText(titleRes);
             mRoot.findViewById(R.id.you_header).setOnClickListener(v -> openLibraryList(mPlaylistId, mTitleRes));
         }
 
@@ -988,6 +1150,8 @@ public class BrowseFragment extends Fragment implements BrowseView {
     private void onSectionTapped(int sectionId) {
         // Tocar una sección cierra la lista abierta (sin volver a Búsqueda: el usuario eligió quedarse aquí)
         closeUploads(false);
+        closeSearch();
+        closeUpdate();
         if (mDrawer != null) {
             mDrawer.closeDrawer(GravityCompat.START);
         }
@@ -1493,6 +1657,7 @@ public class BrowseFragment extends Fragment implements BrowseView {
     private class DrawerAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         private static final int TYPE_HEADER = 0;
         private static final int TYPE_SECTION = 1;
+        private static final int TYPE_UPDATE = 2;
 
         class Holder extends RecyclerView.ViewHolder {
             final ImageView icon;
@@ -1522,9 +1687,22 @@ public class BrowseFragment extends Fragment implements BrowseView {
             return mAccount != null;
         }
 
+        /** «Actualización disponible»: primera fila del menú, solo con una actualización verificada. */
+        private boolean hasUpdate() {
+            return UpdateChecker.offer() != null;
+        }
+
+        /** Filas fijas antes de las secciones (actualización y cabecera de cuenta). */
+        private int offset() {
+            return (hasUpdate() ? 1 : 0) + (hasHeader() ? 1 : 0);
+        }
+
         @Override
         public int getItemViewType(int position) {
-            return hasHeader() && position == 0 ? TYPE_HEADER : TYPE_SECTION;
+            if (hasUpdate() && position == 0) {
+                return TYPE_UPDATE;
+            }
+            return hasHeader() && position == (hasUpdate() ? 1 : 0) ? TYPE_HEADER : TYPE_SECTION;
         }
 
         @NonNull
@@ -1597,7 +1775,11 @@ public class BrowseFragment extends Fragment implements BrowseView {
             }
 
             Holder holder = (Holder) viewHolder;
-            final BrowseSection section = mDrawerSections.get(position - (hasHeader() ? 1 : 0));
+            if (getItemViewType(position) == TYPE_UPDATE) {
+                bindUpdate(holder);
+                return;
+            }
+            final BrowseSection section = mDrawerSections.get(position - offset());
             boolean selected = section.getId() == mSelectedSectionId;
 
             holder.title.setText(sectionTitle(section));
@@ -1612,6 +1794,32 @@ public class BrowseFragment extends Fragment implements BrowseView {
             loadSectionIcon(holder.icon, section, 40);
             tintIcon(holder.icon, section, selected ? NAV_TEXT : NAV_TEXT_DIM);
             holder.itemView.setOnClickListener(v -> onSectionTapped(section.getId()));
+        }
+
+        /** Misma fila que una sección (64dp, icono 34dp, texto 19sp), con icono y texto celestes. */
+        private void bindUpdate(Holder holder) {
+            UpdateChecker.Offer offer = UpdateChecker.offer();
+            if (offer == null) {
+                return;
+            }
+            final int accent = 0xFF3EA6FF;
+            holder.title.setText(getString(R.string.mobile_update_drawer, offer.versionName));
+            holder.title.setTextColor(accent);
+            holder.title.setTypeface(null, Typeface.BOLD);
+            holder.itemView.setBackgroundColor(0);
+            LinearLayout.LayoutParams ip = (LinearLayout.LayoutParams) holder.icon.getLayoutParams();
+            ip.width = ip.height = dp(34);
+            ip.setMarginEnd(dp(28));
+            holder.icon.setLayoutParams(ip);
+            Glide.with(holder.icon).clear(holder.icon);
+            holder.icon.setImageResource(R.drawable.ic_system_update);
+            holder.icon.setColorFilter(accent);
+            holder.itemView.setOnClickListener(v -> {
+                if (mDrawer != null) {
+                    mDrawer.closeDrawer(GravityCompat.START);
+                }
+                showUpdate();
+            });
         }
 
         private void bindHeader(HeaderHolder h) {
@@ -1650,7 +1858,7 @@ public class BrowseFragment extends Fragment implements BrowseView {
 
         @Override
         public int getItemCount() {
-            return mDrawerSections.size() + (hasHeader() ? 1 : 0);
+            return mDrawerSections.size() + offset();
         }
     }
 
@@ -1693,7 +1901,6 @@ public class BrowseFragment extends Fragment implements BrowseView {
                 lm.setInitialPrefetchItemCount(4);
                 list.setLayoutManager(lm);
                 list.setRecycledViewPool(mCardPool);
-                list.setHasFixedSize(true);
                 list.setAdapter(cards);
             }
         }

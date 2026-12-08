@@ -17,6 +17,7 @@ import androidx.fragment.app.FragmentTransaction;
 
 import com.liskovsoft.smartyoutubetv2.common.app.views.ChannelUploadsView;
 import com.liskovsoft.smartyoutubetv2.common.app.views.PlaybackView;
+import com.liskovsoft.smartyoutubetv2.common.app.views.SearchView;
 import com.liskovsoft.smartyoutubetv2.common.app.views.ViewManager;
 import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
 
@@ -38,6 +39,8 @@ public class MainActivity extends MobileActivity {
     private Class<? extends Activity> mPlayerOrigin;
     // Llegó un Intent pidiendo la lista de playlist/canal (capa hija de BrowseFragment): se muestra en onResumeFragments
     private boolean mShowUploadsPending;
+    // Llegó un Intent pidiendo el buscador (capa hija de BrowseFragment): se muestra en onResumeFragments
+    private boolean mShowSearchPending;
     // Pantalla desde la que se abrió la lista (Búsqueda); al cerrarla con atrás se vuelve a ella. null = la principal
     private Class<? extends Activity> mUploadsOrigin;
 
@@ -49,6 +52,17 @@ public class MainActivity extends MobileActivity {
         getWindow().setBackgroundDrawable(new ColorDrawable(0xFF0F0F0F));
         getWindow().setStatusBarColor(0xFF0F0F0F);
         getWindow().setNavigationBarColor(0xFF0F0F0F);
+
+        // Busca actualización (como mucho cada 12 h, en un hilo aparte). Antes de la vista: así el menú ya sale con lo guardado.
+        // WeakReference: la consulta no debe retener la Activity si se destruye antes de terminar
+        final java.lang.ref.WeakReference<MainActivity> self = new java.lang.ref.WeakReference<>(this);
+        UpdateChecker.start(this, () -> {
+            MainActivity a = self.get();
+            BrowseFragment browse = a != null ? a.findBrowse() : null;
+            if (browse != null) {
+                browse.onUpdateOfferChanged();
+            }
+        });
 
         setContentView(R.layout.activity_main);
 
@@ -85,6 +99,15 @@ public class MainActivity extends MobileActivity {
     /** Si el Intent trae el extra de ViewManager, hay que mostrar el reproductor. Se consume para no repetirlo al recrearse. */
     private void handleIntent(Intent intent) {
         String overlay = intent != null ? intent.getStringExtra(ViewManager.EXTRA_SHOW_OVERLAY) : null;
+        if (SearchView.class.getName().equals(overlay)) {
+            intent.removeExtra(ViewManager.EXTRA_SHOW_OVERLAY);
+            BrowseFragment browse = findBrowse();
+            // Ya abierto y pedido otra vez (el presenter repite startView): no se recrea
+            if (browse == null || !browse.isSearchShown()) {
+                mShowSearchPending = true;
+            }
+            return;
+        }
         if (ChannelUploadsView.class.getName().equals(overlay)) {
             intent.removeExtra(ViewManager.EXTRA_SHOW_OVERLAY);
             BrowseFragment browse = findBrowse();
@@ -131,6 +154,13 @@ public class MainActivity extends MobileActivity {
         if (mShowPlayerPending) {
             mShowPlayerPending = false;
             showPlayer();
+        }
+        if (mShowSearchPending) {
+            mShowSearchPending = false;
+            BrowseFragment browse = findBrowse();
+            if (browse != null) {
+                browse.showSearch();
+            }
         }
         if (mShowUploadsPending) {
             mShowUploadsPending = false;

@@ -24,4 +24,25 @@
     <string name="mobile_accounts_others">Otras cuentas</string>
     <string name="mobile_accounts_sign_out">Cerrar sesión</string>
     <string name="mobile_you_view_channel">Ver canal</string>
+    <!-- Actualización (UpdateFragment) -->
+    <string name="mobile_update_drawer">Actualización disponible · v%1$s</string>
+    <string name="mobile_update_vt">VirusTotal: limpio (%1$d/%2$d motores)</string>
+    <string name="mobile_update_title">MiTube %1$s</string>
+    <string name="mobile_update_installed">Instalada: %1$s</string>
+    <string name="mobile_update_news">Novedades</string>
+    <string name="mobile_update_action">Actualizar</string>
+    <string name="mobile_update_downloading">Descargando… %1$d %%</string>
+    <string name="mobile_update_verifying">Verificando…</string>
+    <string name="mobile_update_installing">Preparando instalación…</string>
+    <string name="mobile_update_waiting">Esperando tu confirmación…</string>
+    <string name="mobile_update_perm_title">Permiso necesario</string>
+    <string name="mobile_update_perm_msg">Para instalar la actualización, Android necesita que permitas a MiTube instalar apps. Se abrirá un ajuste: activa «Permitir de esta fuente» y vuelve.</string>
+    <string name="mobile_update_perm_open">Abrir ajuste</string>
+    <string name="mobile_update_cancel">Cancelar</string>
+    <string name="mobile_update_err_perm">Falta el permiso para instalar. Toca Actualizar para intentarlo otra vez.</string>
+    <string name="mobile_update_err_hash">La descarga no coincide, no se instaló nada</string>
+    <string name="mobile_update_err_verify">El archivo no es una versión válida de MiTube, no se instaló nada</string>
+    <string name="mobile_update_err_download">No se pudo descargar la actualización. Revisa tu conexión</string>
+    <string name="mobile_update_err_install">No se pudo instalar la actualización</string>
+    <string name="mobile_update_err_cancelled">Instalación cancelada</string>
 </resources>

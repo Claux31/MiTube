@@ -261,99 +261,41 @@
                     android:textSize="16sp"
                     android:visibility="gone" />
 
-                <!-- Sección «you_liked»: encabezado con › (abre la lista entera) y carrusel; se oculta si la lista viene vacía -->
-                <LinearLayout
+                <!-- Sección «you_liked»: encabezado con › y carrusel (view_you_section); se oculta si la lista viene vacía -->
+                <include
                     android:id="@+id/you_liked"
+                    layout="@layout/view_you_section"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:visibility="gone">
-
-                    <LinearLayout
-                        android:id="@+id/you_header"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="64dp"
-                        android:background="?attr/selectableItemBackground"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal"
-                        android:paddingStart="16dp"
-                        android:paddingTop="8dp"
-                        android:paddingEnd="16dp"
-                        android:paddingBottom="8dp">
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="@string/mobile_you_liked"
-                            android:textColor="#FFFFFF"
-                            android:textSize="22sp"
-                            android:textStyle="bold" />
-
-                        <ImageView
-                            android:layout_width="28dp"
-                            android:layout_height="28dp"
-                            android:layout_marginStart="6dp"
-                            android:importantForAccessibility="no"
-                            android:src="@drawable/ic_chevron_right" />
-                    </LinearLayout>
-
-                    <androidx.recyclerview.widget.RecyclerView
-                        android:id="@+id/you_carousel"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:clipToPadding="false"
-                        android:orientation="horizontal"
-                        android:paddingStart="16dp"
-                        android:paddingEnd="16dp" />
-                </LinearLayout>
-                <!-- Sección «you_later»: encabezado con › (abre la lista entera) y carrusel; se oculta si la lista viene vacía -->
-                <LinearLayout
+                    android:layout_marginTop="64dp"
+                    android:visibility="gone" />
+                <!-- Sección «you_later»: igual que you_liked -->
+                <include
                     android:id="@+id/you_later"
+                    layout="@layout/view_you_section"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:visibility="gone">
-
-                    <LinearLayout
-                        android:id="@+id/you_header"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="16dp"
-                        android:background="?attr/selectableItemBackground"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal"
-                        android:paddingStart="16dp"
-                        android:paddingTop="8dp"
-                        android:paddingEnd="16dp"
-                        android:paddingBottom="8dp">
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="@string/mobile_you_watch_later"
-                            android:textColor="#FFFFFF"
-                            android:textSize="22sp"
-                            android:textStyle="bold" />
-
-                        <ImageView
-                            android:layout_width="28dp"
-                            android:layout_height="28dp"
-                            android:layout_marginStart="6dp"
-                            android:importantForAccessibility="no"
-                            android:src="@drawable/ic_chevron_right" />
-                    </LinearLayout>
-
-                    <androidx.recyclerview.widget.RecyclerView
-                        android:id="@+id/you_carousel"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:clipToPadding="false"
-                        android:orientation="horizontal"
-                        android:paddingStart="16dp"
-                        android:paddingEnd="16dp" />
-                </LinearLayout>
+                    android:layout_marginTop="16dp"
+                    android:visibility="gone" />
             </LinearLayout>
+
+            <!-- Buscador (SearchFragment): tapa el contenido pero no la barra inferior ni la barrita; debajo de la lista
+                 (uploads_frame, 32dp) y encima de you_view / you_account_view (24dp) -->
+            <FrameLayout
+                android:id="@+id/search_frame"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:elevation="28dp"
+                android:visibility="gone" />
+
+            <!-- Pantalla de actualización (UpdateFragment): tapa el contenido pero no la barra inferior; por encima de
+                 you_view (24dp) y del buscador (28dp), debajo de la lista de uploads (32dp) -->
+            <FrameLayout
+                android:id="@+id/update_frame"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:elevation="30dp"
+                android:visibility="gone" />
 
             <!-- Lista de playlist/canal (ChannelUploadsFragment): tapa el contenido pero no la barra inferior ni la barrita.
                  Elevation por encima de you_view / you_account_view (24dp) -->

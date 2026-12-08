@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Buscador móvil: barra con campo de texto, sugerencias y resultados (equivale a SearchTagsFragment de TV) -->
+<!-- Buscador móvil (SearchFragment, capa dentro de BrowseFragment): barra con campo de texto, sugerencias y resultados.
+     clickable: tapa el contenido y no deja pasar los toques. La barrita de Música ya la pone la pantalla principal debajo -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/nav_bg"
+    android:clickable="true"
+    android:focusable="true"
     android:orientation="vertical">
 
     <LinearLayout
@@ -73,9 +76,4 @@
             android:layout_gravity="center"
             android:visibility="gone" />
     </FrameLayout>
-
-    <!-- Mini reproductor de Música: pegado abajo (oculto si no hay música) -->
-    <com.liskovsoft.smartyoutubetv2.mobile.MiniPlayerView
-        android:layout_width="match_parent"
-        android:layout_height="96dp" />
 </LinearLayout>

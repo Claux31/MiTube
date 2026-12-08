@@ -45,6 +45,36 @@ android {
         }
     }
 
+    // Firma de release. Fuentes, en orden: variables de entorno (CI) y, si no, ~/.mitube/keystore.properties.
+    // Los secretos nunca viven en el repo. Si no hay ninguna fuente, release queda sin firmar y el build no falla.
+    def firmaEnv = System.getenv('MITUBE_KEYSTORE_FILE')
+    def firmaProps = new File(System.getProperty('user.home'), '.mitube/keystore.properties')
+    def firmaDisponible = firmaEnv || firmaProps.exists()
+    if (firmaDisponible) {
+        signingConfigs {
+            release {
+                if (firmaEnv) {
+                    storeFile file(firmaEnv)
+                    storePassword System.getenv('MITUBE_KEYSTORE_PASSWORD')
+                    keyAlias System.getenv('MITUBE_KEY_ALIAS')
+                    keyPassword System.getenv('MITUBE_KEY_PASSWORD')
+                } else {
+                    def p = new Properties()
+                    firmaProps.withInputStream { p.load(it) }
+                    storeFile file(p['storeFile'])
+                    storePassword p['storePassword']
+                    keyAlias p['keyAlias']
+                    keyPassword p['keyPassword']
+                }
+            }
+        }
+        buildTypes {
+            release {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+
     // El APK lleva el nombre de la app (MiTube) en vez del nombre del módulo: MiTube-<flavor>-<buildType>.apk
     applicationVariants.all { variant ->
         variant.outputs.all { output ->

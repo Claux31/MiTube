@@ -1,5 +1,6 @@
 package com.liskovsoft.smartyoutubetv2.mobile;
 
+import android.app.Activity;
 import android.content.Context;
 import android.os.Bundle;
 import android.os.Handler;
@@ -16,8 +17,11 @@ import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.TextView;
 
-import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -25,6 +29,7 @@ import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.VideoGroup;
 import com.liskovsoft.smartyoutubetv2.common.app.models.search.MediaServiceSearchTagProvider;
 import com.liskovsoft.smartyoutubetv2.common.app.models.search.vineyard.Tag;
+import com.liskovsoft.smartyoutubetv2.common.app.presenters.ChannelUploadsPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.SearchPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.views.SearchView;
 
@@ -33,12 +38,18 @@ import java.util.List;
 
 /**
  * Buscador móvil estilo app de YouTube: campo de texto, sugerencias (o historial con el campo vacío) y resultados.
- * Equivale a SearchActivity + SearchTagsFragment (TV), sin Leanback.
+ * Vive dentro de BrowseFragment (hijo, en {@code search_frame}) como ChannelUploadsFragment: así el reproductor que se
+ * abre desde aquí puede hacer el morph a la barrita con el buscador detrás. Antes era una Activity propia.
+ * Lo abre/cierra BrowseFragment#showSearch / #closeSearch.
  */
-public class SearchActivity extends MobileActivity implements SearchView {
+public class SearchFragment extends Fragment implements SearchView {
     // Pausa tras la última letra antes de pedir sugerencias: evita una petición por cada tecla
     private static final long SUGGEST_DELAY_MS = 250;
 
+    // Lo deja BrowseFragment justo antes de abrir el buscador: true si se abrió desde la sección Música.
+    // Se consume al crear el fragmento; null = nadie lo pidió (modo normal)
+    static Boolean sFromMusic;
+    private boolean mFromMusic;
     private SearchPresenter mPresenter;
     private MediaServiceSearchTagProvider mTagsProvider;
     private final Handler mHandler = new Handler(Looper.getMainLooper());
@@ -50,7 +61,6 @@ public class SearchActivity extends MobileActivity implements SearchView {
     private View mClearButton;
     private View mProgress;
     private RecyclerView mSuggestionList;
-    private OnBackPressedCallback mBackCallback;
     private Video mLastScrollEndVideo;
     private boolean mFirstResume = true;
     // Se está poniendo texto por código: el TextWatcher no debe pedir sugerencias
@@ -58,26 +68,47 @@ public class SearchActivity extends MobileActivity implements SearchView {
     // Consulta de la que se esperan sugerencias; null si ya no se quieren (se buscó o se cerró la lista)
     private String mWantedQuery;
     private boolean mHasResults;
+    private boolean mImeOpen;
 
     private final Runnable mSuggestRunnable = this::requestSuggestions;
 
     @Override
-    protected void onCreate(Bundle savedInstanceState) {
+    public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        setContentView(R.layout.activity_search);
+        mFromMusic = Boolean.TRUE.equals(sFromMusic);
+        sFromMusic = null;
+    }
 
-        mInput = findViewById(R.id.search_input);
-        mClearButton = findViewById(R.id.search_clear);
-        mProgress = findViewById(R.id.search_progress);
-        mSuggestionList = findViewById(R.id.search_suggestions);
-        findViewById(R.id.search_back).setOnClickListener(v -> finish());
+    @Nullable
+    @Override
+    public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
+        View root = inflater.inflate(R.layout.fragment_search, container, false);
 
-        mPresenter = SearchPresenter.instance(this);
+        mInput = root.findViewById(R.id.search_input);
+        mClearButton = root.findViewById(R.id.search_clear);
+        mProgress = root.findViewById(R.id.search_progress);
+        mSuggestionList = root.findViewById(R.id.search_suggestions);
+        root.findViewById(R.id.search_back).setOnClickListener(v -> closeSelf());
+
+        mPresenter = SearchPresenter.instance(requireActivity());
 
         mAdapter = new PlaylistVideoAdapter(mVideos, getResources().getDisplayMetrics().widthPixels, false, new PlaylistVideoAdapter.Listener() {
             @Override
             public void onClick(Video video) {
+                // Igual que BrowseFragment.onVideoClicked: el modo música depende de la sección desde la que se abrió el buscador
+                if (!video.isChannel()) {
+                    final boolean isList = video.hasPlaylist() && (!video.hasVideo() || video.isMix());
+                    PlaybackFragment.sOpenedFromMusic = mFromMusic;
+                    PlaybackFragment.sOriginFresh = true;
+                    if (isList && mFromMusic) {
+                        ChannelUploadsPresenter.instance(requireActivity()).openChannel(video);
+                        return;
+                    }
+                    if (mFromMusic && !isList) {
+                        PlaybackFragment.applyMusicMix(video);
+                    }
+                }
                 mPresenter.onVideoItemClicked(video);
             }
 
@@ -87,8 +118,8 @@ public class SearchActivity extends MobileActivity implements SearchView {
             }
         });
 
-        RecyclerView list = findViewById(R.id.search_results);
-        final LinearLayoutManager layoutManager = new LinearLayoutManager(this);
+        RecyclerView list = root.findViewById(R.id.search_results);
+        final LinearLayoutManager layoutManager = new LinearLayoutManager(requireContext());
         list.setLayoutManager(layoutManager);
         list.setAdapter(mAdapter);
 
@@ -112,7 +143,7 @@ public class SearchActivity extends MobileActivity implements SearchView {
         });
 
         mSuggestionAdapter = new SuggestionAdapter();
-        mSuggestionList.setLayoutManager(new LinearLayoutManager(this));
+        mSuggestionList.setLayoutManager(new LinearLayoutManager(requireContext()));
         mSuggestionList.setAdapter(mSuggestionAdapter);
         // Al arrastrar las sugerencias el teclado estorba
         mSuggestionList.addOnScrollListener(new RecyclerView.OnScrollListener() {
@@ -135,6 +166,9 @@ public class SearchActivity extends MobileActivity implements SearchView {
 
             @Override
             public void afterTextChanged(Editable s) {
+                if (mClearButton == null) {
+                    return;
+                }
                 mClearButton.setVisibility(s.length() > 0 ? View.VISIBLE : View.GONE);
 
                 if (!mSettingText) {
@@ -165,28 +199,40 @@ public class SearchActivity extends MobileActivity implements SearchView {
             showKeyboard();
         });
 
-        // Atrás: si hay sugerencias sobre resultados solo se ocultan; si no, se cierra la pantalla
-        mBackCallback = new OnBackPressedCallback(false) {
-            @Override
-            public void handleOnBackPressed() {
-                hideSuggestions();
-                hideKeyboard();
+        // Con el teclado abierto la barra inferior de la principal sobra (adjustResize la subiría sobre el teclado).
+        // El DrawerLayout de la principal se queda los insets: se lee el estado del teclado cuando cambia el tamaño
+        root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (b - t == ob - ot) {
+                return;
             }
-        };
-        getOnBackPressedDispatcher().addCallback(this, mBackCallback);
+            WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(v);
+            boolean open = insets != null && insets.isVisible(WindowInsetsCompat.Type.ime());
+            if (open != mImeOpen) {
+                mImeOpen = open;
+                Fragment parent = getParentFragment();
+                if (parent instanceof BrowseFragment) {
+                    ((BrowseFragment) parent).setBottomBarHidden(open);
+                }
+            }
+        });
 
-        // Igual que TV: setView en onCreate y onViewInitialized cuando la vista ya está armada
+        return root;
+    }
+
+    @Override
+    public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
+        super.onViewCreated(view, savedInstanceState);
+
+        // Igual que TV: setView y onViewInitialized cuando la vista ya está armada
         mPresenter.setView(this);
         mPresenter.onViewInitialized();
     }
 
     @Override
-    protected void onResume() {
+    public void onResume() {
         super.onResume();
 
-        // Sin esto ViewManager no sabe que esta pantalla está arriba
-        getViewManager().addTop(this);
-
+        // La primera vez ya refrescó onViewInitialized
         if (!mFirstResume) {
             mPresenter.onViewResumed();
         }
@@ -194,48 +240,58 @@ public class SearchActivity extends MobileActivity implements SearchView {
     }
 
     @Override
-    protected void onDestroy() {
-        super.onDestroy();
+    public void onDestroyView() {
+        super.onDestroyView();
 
         mHandler.removeCallbacks(mSuggestRunnable);
         mWantedQuery = null;
-
+        // Se anula todo lo de la vista: los avisos tardíos del presenter se descartan en runOnUi
+        mAdapter = null;
+        mSuggestionAdapter = null;
+        mInput = null;
+        mClearButton = null;
+        mProgress = null;
+        mSuggestionList = null;
         if (mPresenter != null) {
             mPresenter.onViewDestroyed();
         }
     }
 
-    /**
-     * MotherActivity fuerza aquí el tema de color de TV. En móvil no se usa.
-     */
-    @Override
-    protected void initTheme() {
-        // NOP
+    /** Cierra el buscador (la anfitriona vuelve a la pantalla principal). */
+    private void closeSelf() {
+        Fragment parent = getParentFragment();
+        if (parent instanceof BrowseFragment) {
+            ((BrowseFragment) parent).closeSearch();
+        }
     }
 
-    @Override
-    public void finish() {
-        // Siempre tiene padre (MainActivity, registrado en MobileApplication): volver a él
-        finishReally();
+    /** Atrás: con sugerencias sobre los resultados solo se ocultan (true); si no, el que llama cierra el buscador. */
+    boolean handleBack() {
+        if (mSuggestionList != null && mHasResults && mSuggestionList.getVisibility() == View.VISIBLE) {
+            hideSuggestions();
+            hideKeyboard();
+            return true;
+        }
+        return false;
+    }
+
+    /** Lo llama BrowseFragment justo antes de quitar el fragmento: con la vista aún puesta se puede esconder el teclado. */
+    void prepareClose() {
+        hideKeyboard();
     }
 
     @Override
     public void finishReally() {
-        hideKeyboard();
-        // Igual que SignInActivity: corrige el orden de las vistas en ViewManager
-        getViewManager().startParentView(this);
-        super.finishReally();
-
-        // El usuario salió a propósito: el presenter descarta el texto y los filtros
-        if (mPresenter != null) {
-            mPresenter.onFinish();
-        }
+        closeSelf();
     }
 
     // ---- Sugerencias ----
 
     /** Pide las sugerencias de lo escrito tras una pausa; cada tecla cancela la petición pendiente. */
     private void scheduleSuggestions() {
+        if (mInput == null) {
+            return;
+        }
         mHandler.removeCallbacks(mSuggestRunnable);
         mWantedQuery = mInput.getText().toString();
         mHandler.postDelayed(mSuggestRunnable, SUGGEST_DELAY_MS);
@@ -248,9 +304,9 @@ public class SearchActivity extends MobileActivity implements SearchView {
         }
 
         // Con el campo vacío el proveedor devuelve el historial de búsquedas
-        mTagsProvider.search(query, results -> runOnUiThread(() -> {
+        mTagsProvider.search(query, results -> runOnUi(() -> {
             // Respuesta tardía: ya se buscó, se cerró la lista o se siguió escribiendo
-            if (isFinishing() || isDestroyed() || !query.equals(mWantedQuery)) {
+            if (!query.equals(mWantedQuery)) {
                 return;
             }
             showSuggestions(results, TextUtils.isEmpty(query));
@@ -270,20 +326,19 @@ public class SearchActivity extends MobileActivity implements SearchView {
         mSuggestionAdapter.mHistory = history;
         mSuggestionAdapter.notifyDataSetChanged();
 
-        boolean show = !mSuggestions.isEmpty();
-        mSuggestionList.setVisibility(show ? View.VISIBLE : View.GONE);
-        mBackCallback.setEnabled(show && mHasResults);
+        mSuggestionList.setVisibility(!mSuggestions.isEmpty() ? View.VISIBLE : View.GONE);
     }
 
     private void hideSuggestions() {
         mHandler.removeCallbacks(mSuggestRunnable);
         mWantedQuery = null;
-        mSuggestionList.setVisibility(View.GONE);
-        mBackCallback.setEnabled(false);
+        if (mSuggestionList != null) {
+            mSuggestionList.setVisibility(View.GONE);
+        }
     }
 
     private void doSearch(String text) {
-        if (TextUtils.isEmpty(text) || TextUtils.isEmpty(text.trim())) {
+        if (mInput == null || TextUtils.isEmpty(text) || TextUtils.isEmpty(text.trim())) {
             return;
         }
 
@@ -301,26 +356,45 @@ public class SearchActivity extends MobileActivity implements SearchView {
     }
 
     private void showKeyboard() {
+        if (mInput == null) {
+            return;
+        }
         mInput.requestFocus();
-        InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+        InputMethodManager imm = (InputMethodManager) mInput.getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
         if (imm != null) {
             imm.showSoftInput(mInput, InputMethodManager.SHOW_IMPLICIT);
         }
     }
 
     private void hideKeyboard() {
-        InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (mInput == null) {
+            return;
+        }
+        InputMethodManager imm = (InputMethodManager) mInput.getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
         if (imm != null) {
             imm.hideSoftInputFromWindow(mInput.getWindowToken(), 0);
         }
+    }
+
+    /** Corre en el hilo principal y solo si la vista sigue viva (los avisos del presenter pueden llegar tarde o desde otro hilo). */
+    private void runOnUi(Runnable action) {
+        Activity activity = getActivity();
+        if (activity == null) {
+            return;
+        }
+        activity.runOnUiThread(() -> {
+            if (mAdapter != null && mInput != null && isAdded()) {
+                action.run();
+            }
+        });
     }
 
     // ---- SearchView ----
 
     @Override
     public void updateSearch(VideoGroup group) {
-        runOnUiThread(() -> {
-            if (isFinishing() || isDestroyed() || group == null) {
+        runOnUi(() -> {
+            if (group == null) {
                 return;
             }
 
@@ -348,7 +422,7 @@ public class SearchActivity extends MobileActivity implements SearchView {
     @Override
     @SuppressWarnings("NotifyDataSetChanged")
     public void clearSearch() {
-        runOnUiThread(() -> {
+        runOnUi(() -> {
             mVideos.clear();
             mLastScrollEndVideo = null;
             mAdapter.notifyDataSetChanged();
@@ -358,17 +432,16 @@ public class SearchActivity extends MobileActivity implements SearchView {
     @Override
     @SuppressWarnings("NotifyDataSetChanged")
     public void clearSearchTags() {
-        runOnUiThread(() -> {
+        runOnUi(() -> {
             mSuggestions.clear();
             mSuggestionAdapter.notifyDataSetChanged();
             mSuggestionList.setVisibility(View.GONE);
-            mBackCallback.setEnabled(false);
         });
     }
 
     @Override
     public void removeSearchTag(Tag tag) {
-        runOnUiThread(() -> {
+        runOnUi(() -> {
             int pos = tag == null ? -1 : mSuggestions.indexOf(tag.tag);
             if (pos >= 0) {
                 mSuggestions.remove(pos);
@@ -384,11 +457,15 @@ public class SearchActivity extends MobileActivity implements SearchView {
 
     @Override
     public void showProgressBar(boolean show) {
-        runOnUiThread(() -> mProgress.setVisibility(show ? View.VISIBLE : View.GONE));
+        runOnUi(() -> mProgress.setVisibility(show ? View.VISIBLE : View.GONE));
     }
 
     @Override
     public void startSearch(String searchText) {
+        if (mInput == null) {
+            return;
+        }
+
         if (TextUtils.isEmpty(searchText)) {
             // Pantalla recién abierta: campo enfocado, teclado y el historial de búsquedas
             startVoiceRecognition();
@@ -401,11 +478,14 @@ public class SearchActivity extends MobileActivity implements SearchView {
 
     @Override
     public String getSearchText() {
-        return mInput.getText().toString();
+        return mInput != null ? mInput.getText().toString() : "";
     }
 
     @Override
     public void startVoiceRecognition() {
+        if (mInput == null) {
+            return;
+        }
         // Sin voz por ahora: solo se deja el campo listo para escribir
         mInput.requestFocus();
         // El teclado se pide ya con la ventana armada
