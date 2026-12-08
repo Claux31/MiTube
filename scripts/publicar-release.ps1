@@ -172,10 +172,17 @@ function Analizar-VT([string]$ruta, [string]$sha) {
         }
         Info "Subiendo a VirusTotal: $(Split-Path -Leaf $ruta)"
         $sub = Pedir {
-            $mp = New-Object System.Net.Http.MultipartFormDataContent
+            # Boundary sin comillas y Content-Disposition simple (sin filename*=utf-8''):
+            # el front de VirusTotal rechaza con 400 lo que genera .NET por defecto.
+            $bnd = [Guid]::NewGuid().ToString('N')
+            $mp = New-Object System.Net.Http.MultipartFormDataContent($bnd)
+            [void]$mp.Headers.Remove('Content-Type')
+            [void]$mp.Headers.TryAddWithoutValidation('Content-Type', "multipart/form-data; boundary=$bnd")
             $fs = [IO.File]::OpenRead($ruta)
             $sc = New-Object System.Net.Http.StreamContent($fs)
-            $mp.Add($sc, 'file', (Split-Path -Leaf $ruta))
+            $sc.Headers.ContentType = New-Object System.Net.Http.Headers.MediaTypeHeaderValue('application/octet-stream')
+            [void]$sc.Headers.TryAddWithoutValidation('Content-Disposition', "form-data; name=`"file`"; filename=`"$(Split-Path -Leaf $ruta)`"")
+            $mp.Add($sc)
             $r = New-Object System.Net.Http.HttpRequestMessage([System.Net.Http.HttpMethod]::Post, $urlSubida)
             $r.Content = $mp   # al desechar la peticion se cierra el stream
             $r
