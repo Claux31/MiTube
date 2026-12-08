@@ -37,6 +37,7 @@ import com.liskovsoft.smartyoutubetv2.common.app.models.data.SettingsGroup;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.VideoGroup;
 import com.liskovsoft.smartyoutubetv2.common.app.models.errors.ErrorFragmentData;
+import com.liskovsoft.smartyoutubetv2.common.app.models.errors.PasswordError;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.BrowsePresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.ChannelUploadsPresenter;
@@ -139,6 +140,9 @@ public class BrowseFragment extends Fragment implements BrowseView {
     private RecyclerView mVideoList;
     private ProgressBar mProgress;
     private View mErrorView;
+    // El recuadro de contraseña se abre solo una vez por cada vez que aparece la sección de bloqueo
+    private boolean mPasswordPromptShown;
+    private boolean mPasswordErrorShown;
     private View mYouView; // pantalla vacía de «Tú» sin sesión
     private boolean mYouSelected;
     private TextView mErrorMessage;
@@ -475,6 +479,16 @@ public class BrowseFragment extends Fragment implements BrowseView {
         mBarSections.clear();
         mDrawerSections.clear();
 
+        // Contraseña de cuenta pendiente: no es una sección navegable, se muestra su botón en el contenido
+        BrowseSection passwordSection = null;
+        for (BrowseSection section : mSections) {
+            if (section.getData() instanceof PasswordError) {
+                passwordSection = section;
+                break;
+            }
+        }
+        handlePasswordSection(passwordSection);
+
         for (int barId : BOTTOM_BAR_IDS) {
             int index = indexOfSection(barId);
             if (index != -1) {
@@ -489,7 +503,8 @@ public class BrowseFragment extends Fragment implements BrowseView {
         }
 
         for (BrowseSection section : mSections) {
-            if (isBottomBarSection(section.getId())
+            if (section == passwordSection
+                    || isBottomBarSection(section.getId())
                     || section.getId() == MediaGroup.TYPE_SUBSCRIPTIONS
                     || section.getId() == MediaGroup.TYPE_HISTORY
                     || section.getId() == MediaGroup.TYPE_SETTINGS
@@ -516,6 +531,29 @@ public class BrowseFragment extends Fragment implements BrowseView {
 
         mDrawerAdapter.notifyDataSetChanged();
         updateBarSelection();
+    }
+
+    private void handlePasswordSection(BrowseSection passwordSection) {
+        if (passwordSection == null) {
+            mPasswordPromptShown = false;
+            if (mPasswordErrorShown) {
+                mPasswordErrorShown = false;
+                hideError(); // contraseña aceptada: vuelven las secciones normales
+            }
+            return;
+        }
+
+        mPasswordErrorShown = true;
+        showError((ErrorFragmentData) passwordSection.getData());
+
+        if (!mPasswordPromptShown) {
+            mPasswordPromptShown = true;
+            new Handler(Looper.getMainLooper()).post(() -> {
+                if (isAdded() && getActivity() != null) {
+                    AccountSettingsPresenter.instance(getActivity()).showCheckPasswordDialog();
+                }
+            });
+        }
     }
 
     private View createBarItem(BrowseSection section) {
@@ -1076,6 +1114,9 @@ public class BrowseFragment extends Fragment implements BrowseView {
             }
 
             String message = data != null ? data.getMessage() : null;
+            // PasswordError no trae mensaje: basta el botón «Introduzca la contraseña»
+            boolean isPassword = data instanceof PasswordError;
+            mErrorMessage.setVisibility(isPassword ? View.GONE : View.VISIBLE);
             mErrorMessage.setText(!TextUtils.isEmpty(message) ? message : getString(R.string.msg_cant_load_content));
 
             // Acción del error (p. ej. «Iniciar sesión» abre SignInActivity, registrada en MobileApplication).

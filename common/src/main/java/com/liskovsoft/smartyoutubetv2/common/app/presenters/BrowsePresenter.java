@@ -1144,6 +1144,9 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
             return;
         }
 
+        // AccountsData hace lo mismo, pero su listener puede correr después de este: sin esto la cuenta
+        // nueva con contraseña se veía como ya aceptada.
+        AccountsData.instance(getContext()).setPasswordAccepted(false);
         initSectionMappings();
         updateChannelSorting();
         updatePlaylistsStyle();
