@@ -101,7 +101,7 @@
         </activity>
 
         <!-- Pantalla principal (raíz) y anfitriona del reproductor (PlaybackFragment, una capa encima; ver MainActivity#showPlayer).
-             Sin launchMode: MainActivity, Search y ChannelUploads comparten UN task
+             Sin launchMode: MainActivity y Search comparten UN task
              (así las animaciones entre ellas son las de la app y no el cambio lateral entre tasks). ViewManager las reutiliza con
              REORDER_TO_FRONT (ver MobileApplication#setupViewManager), de modo que no se duplican ni se destruye el reproductor -->
         <activity
@@ -112,13 +112,6 @@
         <!-- Inicio de sesión. Padre: MainActivity (ver MobileApplication#setupViewManager) -->
         <activity
             android:name=".SignInActivity"
-            android:exported="false"
-            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|layoutDirection"
-            android:screenOrientation="unspecified" />
-        <!-- Lista de una playlist, Mix, álbum o canal. Padre: MainActivity. Sin launchMode, igual que SignIn:
-             el presenter ya conserva el estado y cada apertura puede ser otra playlist -->
-        <activity
-            android:name=".ChannelUploadsActivity"
             android:exported="false"
             android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|layoutDirection"
             android:screenOrientation="unspecified" />

@@ -628,7 +628,7 @@ public class PlaybackFragment extends Fragment implements PlaybackView {
 
     static boolean sOpenedFromMusic;
     static boolean sOriginFresh;
-    /** Lista completa que ChannelUploadsActivity deja al abrir un tema desde Música; setVideo la toma y la pone en null. */
+    /** Lista completa que ChannelUploadsFragment deja al abrir un tema desde Música; setVideo la toma y la pone en null. */
     static List<Video> sPendingSongList;
     static String sPendingSongListId;
     /** Grupo con la clave de la página siguiente, si la lista no terminó de paginar; se consume junto a sPendingSongList. */
@@ -1985,7 +1985,7 @@ public class PlaybackFragment extends Fragment implements PlaybackView {
             // Apertura nueva desde Browse (también si la activity ya estaba viva): decide la sesión de nuevo
             mMusicSession = sOpenedFromMusic;
             sOriginFresh = false;
-            // La lista anterior no vale; si viene de una lista de Música, ChannelUploadsActivity dejó la completa
+            // La lista anterior no vale; si viene de una lista de Música, ChannelUploadsFragment dejó la completa
             setSongList(mMusicSession ? sPendingSongList : null, sPendingSongListId);
             pagingGroup = mMusicSession ? sPendingSongGroup : null;
             // La sesión de Música arranca en Canción (solo audio); pasa a Video solo si el usuario lo toca,

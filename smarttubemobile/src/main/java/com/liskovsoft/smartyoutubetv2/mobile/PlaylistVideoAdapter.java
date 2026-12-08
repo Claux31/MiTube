@@ -11,7 +11,7 @@ import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 import java.util.List;
 
 /**
- * Adaptador de las tarjetas de video de ChannelUploadsActivity. Misma tarjeta y misma lógica de enlace que
+ * Adaptador de las tarjetas de video de ChannelUploadsFragment. Misma tarjeta y misma lógica de enlace que
  * BrowseFragment.VideoAdapter (que es privada de ese archivo), con los clics delegados en un listener.
  */
 class PlaylistVideoAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {

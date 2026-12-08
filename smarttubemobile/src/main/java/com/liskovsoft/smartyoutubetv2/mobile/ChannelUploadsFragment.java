@@ -27,7 +27,7 @@ import java.util.List;
 /**
  * Lista de videos de una playlist, Mix, álbum o canal. Vive dentro de BrowseFragment (hijo, en {@code uploads_frame}),
  * así la barra inferior y la barrita del reproductor siguen visibles y, al abrir el reproductor desde aquí,
- * detrás queda esta lista (el reproductor puede hacer el morph a la barrita). Antes era ChannelUploadsActivity.
+ * detrás queda esta lista (el reproductor puede hacer el morph a la barrita). Antes era una Activity propia.
  * Lo abre/cierra BrowseFragment#showUploads / #closeUploads.
  */
 public class ChannelUploadsFragment extends Fragment implements ChannelUploadsView {
