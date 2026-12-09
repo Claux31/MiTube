@@ -34,7 +34,7 @@ import java.util.regex.Pattern;
 final class UpdateChecker {
     private static final String TAG = UpdateChecker.class.getSimpleName();
 
-    private static final String RELEASE_URL = "https://api.github.com/repos/Claux31/RepMe/releases/latest";
+    private static final String RELEASE_URL = "https://api.github.com/repos/prototipodigitaldev/RepMe/releases/latest";
     private static final String UPDATE_JSON = "update.json";
     // GitHub redirige la descarga de los archivos a estos hosts; todo lo demás se rechaza en cada salto
     private static final Set<String> ALLOWED_HOSTS = new HashSet<>(Arrays.asList(

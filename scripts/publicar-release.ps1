@@ -1,5 +1,5 @@
 ﻿<#
- Publica una release de RepMe en GitHub (Claux31/RepMe) con el update.json que lee la app.
+ Publica una release de RepMe en GitHub (prototipodigitaldev/RepMe) con el update.json que lee la app.
  Uso:
    .\scripts\publicar-release.ps1 -Prueba -Notas "texto"     (no sube nada, no usa VirusTotal)
    .\scripts\publicar-release.ps1 -Notas "texto"             (real: compila, analiza, publica)
@@ -14,7 +14,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-$Repo        = 'Claux31/RepMe'
+$Repo        = 'prototipodigitaldev/RepMe'
 $CertFijado  = '07ce3d20e7be21b55f856c28b7a3d2586294433a7e1633a382f6d39aadfdf4e8'
 $Abis        = @('arm64-v8a', 'armeabi-v7a')
 $ClaveVT     = Join-Path $env:USERPROFILE '.mitube\virustotal.key'

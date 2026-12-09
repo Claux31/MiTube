@@ -25,7 +25,7 @@
 ## Servicios a los que se conecta
 
 - **YouTube / Google** (youtube.com, googlevideo.com, i.ytimg.com y servidores de Google): para videos, búsquedas, miniaturas e inicio de sesión. Google puede recibir tu dirección IP y lo que veas, como en cualquier cliente de YouTube. [Política de privacidad de Google](https://policies.google.com/privacy)
-- **GitHub** (api.github.com y github.com): para saber si hay una versión nueva y descargarla desde `Claux31/RepMe`. No se envían datos de tu cuenta. [Política de privacidad de GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement)
+- **GitHub** (api.github.com y github.com): para saber si hay una versión nueva y descargarla desde `prototipodigitaldev/RepMe`. No se envían datos de tu cuenta. [Política de privacidad de GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement)
 - **Servicios comunitarios de terceros** heredados de SmartTube. La app les envía **el ID del video** que estás viendo (nunca tu cuenta):
   - [SponsorBlock](https://sponsor.ajay.app) (sponsor.ajay.app): para saltar patrocinios y otros segmentos. **Activado de fábrica.**
   - [Return YouTube Dislike](https://returnyoutubedislike.com) (returnyoutubedislikeapi.com): para mostrar una estimación de los "no me gusta". **Activado de fábrica.**
@@ -57,7 +57,7 @@ RepMe no está dirigida a menores de 13 años ni recoge datos de nadie. El conte
 
 ## Cambios y contacto
 
-Si esta política cambia, se actualizará la fecha de arriba. Para preguntas, abre un Issue: https://github.com/Claux31/RepMe/issues
+Si esta política cambia, se actualizará la fecha de arriba. Para preguntas, abre un Issue: https://github.com/prototipodigitaldev/RepMe/issues
 
 ## Aviso
 
