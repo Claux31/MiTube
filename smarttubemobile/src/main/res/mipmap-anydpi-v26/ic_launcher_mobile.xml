@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Fondo blanco y logo (PNG) al ~61 % del lienzo de 108 dp para quedar dentro de la zona segura.
+<!-- Fondo #091829 y logo (IconoApp.png) escalado para que su círculo (radio ~342 de 512 px) mida 66 dp, la zona segura del lienzo de 108 dp.
      Sin monochrome: el isologo ocupa todo el lienzo y su silueta (alfa) sería un cuadrado liso -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@color/ic_launcher_mobile_background"/>

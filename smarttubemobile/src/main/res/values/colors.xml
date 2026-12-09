@@ -9,6 +9,8 @@
     <!-- Tema oscuro fijo de la navegación (barras y menú lateral) -->
     <color name="nav_bg">#0F0F0F</color>
     <color name="nav_selected_bg">#272727</color>
+    <!-- Elemento seleccionado de la navegación (pestaña inferior, menú lateral); sirve en tema claro y oscuro porque la navegación es oscura -->
+    <color name="nav_selected">#E11D2A</color>
     <color name="nav_text">#FFFFFF</color>
     <color name="nav_text_dim">#AAAAAA</color>
     <!-- Barra superior de la pantalla principal: clara en tema claro, oscura en oscuro (el resto de la navegación sigue oscuro: nav_*) -->

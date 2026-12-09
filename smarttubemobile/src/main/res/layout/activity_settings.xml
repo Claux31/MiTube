@@ -8,17 +8,17 @@
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="56dp"
+        android:layout_height="66dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
         <ImageButton
             android:id="@+id/settings_back"
-            android:layout_width="56dp"
-            android:layout_height="56dp"
+            android:layout_width="66dp"
+            android:layout_height="66dp"
             android:background="?android:attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/mobile_settings"
-            android:padding="16dp"
+            android:padding="19dp"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_arrow_back" />
 
@@ -27,7 +27,7 @@
             android:layout_height="wrap_content"
             android:text="@string/mobile_settings"
             android:textColor="@color/mobile_on_background"
-            android:textSize="20sp"
+            android:textSize="22sp"
             android:textStyle="bold" />
     </LinearLayout>
 
