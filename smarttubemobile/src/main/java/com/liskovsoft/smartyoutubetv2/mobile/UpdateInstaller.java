@@ -57,7 +57,40 @@ final class UpdateInstaller {
     // El receptor del instalador avisa a la pantalla abierta (si la hay) de un fallo o cancelación
     private static WeakReference<Listener> sStatusListener = new WeakReference<>(null);
 
+    // Sesión de PackageInstaller en curso (-1 si no hay): permite saber si el sistema sigue instalando y abandonarla
+    private static volatile int sSessionId = -1;
+
     private UpdateInstaller() {
+    }
+
+    /** true mientras la sesión de instalación existe en el sistema (no se instaló ni se canceló aún). */
+    static boolean sessionAlive(Context context) {
+        int id = sSessionId;
+        if (id == -1) {
+            return false;
+        }
+        try {
+            return context.getPackageManager().getPackageInstaller().getSessionInfo(id) != null;
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    /** Abandona la sesión si sigue existiendo (al cancelar o fallar), para no dejarla colgada. */
+    static void abandonSession(Context context) {
+        int id = sSessionId;
+        sSessionId = -1;
+        if (id == -1) {
+            return;
+        }
+        try {
+            PackageInstaller pi = context.getPackageManager().getPackageInstaller();
+            if (pi.getSessionInfo(id) != null) {
+                pi.abandonSession(id);
+            }
+        } catch (RuntimeException ignored) {
+            // la sesión ya no existe
+        }
     }
 
     /** Quien quiera enterarse de los fallos del instalador (pantalla de actualización). */
@@ -245,6 +278,7 @@ final class UpdateInstaller {
                 PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
                 params.setAppPackageName(app.getPackageName());
                 id = installer.createSession(params);
+                sSessionId = id;
                 try (PackageInstaller.Session session = installer.openSession(id)) {
                     try (InputStream in = new FileInputStream(apk); OutputStream out = session.openWrite("update.apk", 0, apk.length())) {
                         byte[] buf = new byte[64 * 1024];

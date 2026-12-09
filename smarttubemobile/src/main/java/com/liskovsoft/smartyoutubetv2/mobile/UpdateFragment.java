@@ -8,13 +8,12 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
-import android.graphics.Color;
-import android.graphics.drawable.ColorDrawable;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 
@@ -38,10 +37,34 @@ public class UpdateFragment extends Fragment {
     private boolean mAwaitingPermission;
     private boolean mWaitingConfirm;
     private boolean mPausedWaiting;
-    // Aviso modal (no cancelable) que tapa la app mientras se descarga y hasta que sale el instalador del sistema
+    // Pantalla completa (ventana propia, no cancelable) que tapa la app, barras incluidas, desde que se pulsa «Actualizar»
+    // hasta que Android reemplaza la app. Solo se cierra por error o cancelación (ver mCancelCheck).
     private Dialog mProgressDialog;
     private ProgressBar mRing;
     private TextView mProgressText;
+    // Comprobación diferida de cancelación (único temporizador): se arma en onResume y se anula en onPause/destruir
+    private final Runnable mCancelCheck = new Runnable() {
+        @Override
+        public void run() {
+            if (!mWaitingConfirm || mButton == null) {
+                return;
+            }
+            // La app lleva ~2 s seguidos al frente. Si la sesión sigue viva el sistema aún instala (la hoja pudo cerrarse
+            // o el usuario salió a Inicio y volvió): se espera, hasta un tope. Si ya no existe y no hubo éxito, se canceló.
+            boolean alive = UpdateInstaller.sessionAlive(requireContext());
+            if (alive && SystemClock.elapsedRealtime() - mWaitSince < MAX_WAIT_MS) {
+                mButton.postDelayed(this, 2000);
+                return;
+            }
+            mWaitingConfirm = false;
+            hideProgress();
+            showError(getString(alive ? R.string.mobile_update_err_install : R.string.mobile_update_err_cancelled));
+            UpdateInstaller.abandonSession(requireContext());
+            setBusy(false, null);
+        }
+    };
+    private static final long MAX_WAIT_MS = 60_000;
+    private long mWaitSince;
 
     private final UpdateInstaller.Listener mListener = new UpdateInstaller.Listener() {
         @Override
@@ -75,6 +98,7 @@ public class UpdateFragment extends Fragment {
             }
             mWaitingConfirm = false;
             hideProgress();
+            UpdateInstaller.abandonSession(requireContext());
             showError(message);
             setBusy(false, null);
         }
@@ -121,14 +145,10 @@ public class UpdateFragment extends Fragment {
             } else {
                 showError(getString(R.string.mobile_update_err_perm));
             }
-        } else if (mWaitingConfirm && mPausedWaiting) {
-            // El diálogo del sistema se cerró sin aviso (tocó fuera): se libera el botón
-            mWaitingConfirm = false;
-            setBusy(false, null);
-        }
-        // Salió el instalador del sistema (la app pasó a segundo plano y volvió): el aviso ya no tiene sentido
-        if (mPausedWaiting) {
-            hideProgress();
+        } else if (mWaitingConfirm && mPausedWaiting && mButton != null) {
+            // Volvió del instalador. No se cierra la pantalla de carga todavía: las hojas del sistema son translúcidas y
+            // pueden provocar pausas/reanudaciones transitorias. Solo si se mantiene al frente se da por cancelado.
+            mButton.postDelayed(mCancelCheck, 2000);
         }
         mPausedWaiting = false;
     }
@@ -136,12 +156,18 @@ public class UpdateFragment extends Fragment {
     @Override
     public void onPause() {
         super.onPause();
+        if (mButton != null) {
+            mButton.removeCallbacks(mCancelCheck);
+        }
         mPausedWaiting = mWaitingConfirm;
     }
 
     @Override
     public void onDestroyView() {
         super.onDestroyView();
+        if (mButton != null) {
+            mButton.removeCallbacks(mCancelCheck);
+        }
         if (mTask != null) {
             mTask.cancel(); // detiene la descarga y borra lo bajado
             mTask = null;
@@ -196,7 +222,7 @@ public class UpdateFragment extends Fragment {
             return;
         }
         setBusy(true, getString(R.string.mobile_update_installing));
-        showProgress(getString(R.string.mobile_update_opening));
+        showProgress(getString(R.string.mobile_update_installing_screen));
         if (mRing != null && !mRing.isIndeterminate()) {
             mRing.setIndeterminate(true); // ya no hay porcentaje: solo la rueda girando
         }
@@ -216,6 +242,7 @@ public class UpdateFragment extends Fragment {
         });
         // Tras confirmar la sesión el sistema abre su propio recuadro; hasta entonces el botón queda esperando
         mWaitingConfirm = true;
+        mWaitSince = SystemClock.elapsedRealtime();
         if (mButton != null) {
             mButton.setText(R.string.mobile_update_waiting);
         }
@@ -263,16 +290,16 @@ public class UpdateFragment extends Fragment {
         mButton.setText(busy ? text : getString(R.string.mobile_update_action));
     }
 
-    /** Muestra (o reutiliza) el aviso modal: sin botón atrás ni toque afuera, tapa la app hasta que sale el instalador. */
+    /** Muestra (o reutiliza) la pantalla completa de progreso: sin botón atrás, tapa toda la app. */
     private void showProgress(String text) {
         if (mProgressDialog == null) {
-            Dialog d = new Dialog(requireContext(), android.R.style.Theme_DeviceDefault_Dialog_NoActionBar);
+            Dialog d = new Dialog(requireContext(), android.R.style.Theme_Black_NoTitleBar_Fullscreen);
             d.requestWindowFeature(Window.FEATURE_NO_TITLE);
             d.setContentView(R.layout.dialog_update_progress);
             d.setCancelable(false);
             d.setCanceledOnTouchOutside(false);
             if (d.getWindow() != null) {
-                d.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT)); // la tarjeta dibuja su propio fondo
+                d.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
             }
             mRing = d.findViewById(R.id.update_progress_ring);
             mProgressText = d.findViewById(R.id.update_progress_text);

@@ -36,6 +36,7 @@
     <string name="mobile_update_downloading">Descargando… %1$d %%</string>
     <string name="mobile_update_progress">Descargando actualización… %1$d %%</string>
     <string name="mobile_update_progress_unknown">Descargando actualización…</string>
+    <string name="mobile_update_installing_screen">Instalando…</string>
     <string name="mobile_update_opening">Abriendo el instalador…</string>
     <string name="mobile_update_verifying">Verificando…</string>
     <string name="mobile_update_installing">Preparando instalación…</string>
@@ -49,5 +50,5 @@
     <string name="mobile_update_err_verify">El archivo no es una versión válida de RepMe, no se instaló nada</string>
     <string name="mobile_update_err_download">No se pudo descargar la actualización. Revisa tu conexión</string>
     <string name="mobile_update_err_install">No se pudo instalar la actualización</string>
-    <string name="mobile_update_err_cancelled">Instalación cancelada</string>
+    <string name="mobile_update_err_cancelled">Instalación cancelada. Puedes intentarlo de nuevo.</string>
 </resources>

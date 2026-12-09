@@ -1,11 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Aviso modal de la descarga (UpdateFragment.mProgressDialog): rueda + texto -->
+<!-- Pantalla completa de la actualización (UpdateFragment.mProgressDialog): rueda + texto centrados sobre el fondo de la app -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="wrap_content"
-    android:layout_height="wrap_content"
-    android:background="@drawable/bg_update_progress"
-    android:gravity="center_horizontal"
-    android:minWidth="260dp"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/nav_bg"
+    android:gravity="center"
     android:orientation="vertical"
     android:padding="28dp">
 
