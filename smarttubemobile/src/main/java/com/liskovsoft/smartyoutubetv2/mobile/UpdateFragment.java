@@ -2,6 +2,7 @@ package com.liskovsoft.smartyoutubetv2.mobile;
 
 import android.annotation.SuppressLint;
 import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
@@ -11,6 +12,10 @@ import android.provider.Settings;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
@@ -33,12 +38,24 @@ public class UpdateFragment extends Fragment {
     private boolean mAwaitingPermission;
     private boolean mWaitingConfirm;
     private boolean mPausedWaiting;
+    // Aviso modal (no cancelable) que tapa la app mientras se descarga y hasta que sale el instalador del sistema
+    private Dialog mProgressDialog;
+    private ProgressBar mRing;
+    private TextView mProgressText;
 
     private final UpdateInstaller.Listener mListener = new UpdateInstaller.Listener() {
         @Override
         public void onProgress(int percent) {
             if (mButton != null) {
                 mButton.setText(getString(R.string.mobile_update_downloading, percent));
+            }
+            if (mRing != null) {
+                // Ya se conoce el tamaño: de la rueda girando pasa al anillo con porcentaje (solo cambia al variar el número)
+                if (mRing.isIndeterminate()) {
+                    mRing.setIndeterminate(false);
+                }
+                mRing.setProgress(percent);
+                mProgressText.setText(getString(R.string.mobile_update_progress, percent));
             }
         }
 
@@ -57,6 +74,7 @@ public class UpdateFragment extends Fragment {
                 return;
             }
             mWaitingConfirm = false;
+            hideProgress();
             showError(message);
             setBusy(false, null);
         }
@@ -108,6 +126,10 @@ public class UpdateFragment extends Fragment {
             mWaitingConfirm = false;
             setBusy(false, null);
         }
+        // Salió el instalador del sistema (la app pasó a segundo plano y volvió): el aviso ya no tiene sentido
+        if (mPausedWaiting) {
+            hideProgress();
+        }
         mPausedWaiting = false;
     }
 
@@ -124,6 +146,7 @@ public class UpdateFragment extends Fragment {
             mTask.cancel(); // detiene la descarga y borra lo bajado
             mTask = null;
         }
+        hideProgress();
         UpdateInstaller.setStatusListener(null);
         mButton = null;
         mError = null;
@@ -140,12 +163,14 @@ public class UpdateFragment extends Fragment {
         }
         mVerified = null;
         setBusy(true, getString(R.string.mobile_update_downloading, 0));
+        showProgress(getString(R.string.mobile_update_progress_unknown));
         mTask = UpdateInstaller.downloadAndVerify(requireContext(), mOffer, new UpdateInstaller.Listener() {
             @Override
             public void onProgress(int percent) {
                 if (percent >= 100) {
                     // Ya bajó todo: lo que falta es el cálculo y la verificación
                     if (mButton != null) mButton.setText(R.string.mobile_update_verifying);
+                    if (mProgressText != null) mProgressText.setText(R.string.mobile_update_verifying);
                 } else {
                     mListener.onProgress(percent);
                 }
@@ -165,11 +190,16 @@ public class UpdateFragment extends Fragment {
 
     private void installVerified() {
         if (!canInstall()) {
+            hideProgress();
             showPermissionDialog();
             setBusy(false, null);
             return;
         }
         setBusy(true, getString(R.string.mobile_update_installing));
+        showProgress(getString(R.string.mobile_update_opening));
+        if (mRing != null && !mRing.isIndeterminate()) {
+            mRing.setIndeterminate(true); // ya no hay porcentaje: solo la rueda girando
+        }
         UpdateInstaller.install(requireContext(), mVerified, new UpdateInstaller.Listener() {
             @Override
             public void onProgress(int percent) {
@@ -231,6 +261,36 @@ public class UpdateFragment extends Fragment {
         }
         mButton.setEnabled(!busy);
         mButton.setText(busy ? text : getString(R.string.mobile_update_action));
+    }
+
+    /** Muestra (o reutiliza) el aviso modal: sin botón atrás ni toque afuera, tapa la app hasta que sale el instalador. */
+    private void showProgress(String text) {
+        if (mProgressDialog == null) {
+            Dialog d = new Dialog(requireContext(), android.R.style.Theme_DeviceDefault_Dialog_NoActionBar);
+            d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+            d.setContentView(R.layout.dialog_update_progress);
+            d.setCancelable(false);
+            d.setCanceledOnTouchOutside(false);
+            if (d.getWindow() != null) {
+                d.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT)); // la tarjeta dibuja su propio fondo
+            }
+            mRing = d.findViewById(R.id.update_progress_ring);
+            mProgressText = d.findViewById(R.id.update_progress_text);
+            mProgressDialog = d;
+            d.show();
+        }
+        mProgressText.setText(text);
+    }
+
+    private void hideProgress() {
+        if (mProgressDialog != null) {
+            if (mProgressDialog.isShowing()) {
+                mProgressDialog.dismiss();
+            }
+            mProgressDialog = null;
+            mRing = null;
+            mProgressText = null;
+        }
     }
 
     private void showError(String message) {

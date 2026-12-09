@@ -18,6 +18,8 @@ final class MarkdownLite {
     private static final Pattern COMMENT = Pattern.compile("<!--.*?-->", Pattern.DOTALL);
     private static final Pattern INLINE = Pattern.compile("\\*\\*(.+?)\\*\\*|\\[([^\\]]+)\\]\\((\\S+?)\\)");
 
+    private static final Pattern BULLET = Pattern.compile("^(?:[-*+]|\\d+[.)])\\s+");
+
     private MarkdownLite() {
     }
 
@@ -34,8 +36,9 @@ final class MarkdownLite {
             if (line.startsWith("#")) {
                 line = line.replaceFirst("^#+\\s*", "");
                 size = line.isEmpty() ? 1f : 1.2f;
-            } else if (line.matches("^[-*+]\\s+.*")) {
-                line = "• " + line.substring(2).trim();
+            } else if (BULLET.matcher(line).find()) {
+                // "- ", "* ", "+ " o "1. ": todas salen como "• ", un punto por línea
+                line = "• " + BULLET.matcher(line).replaceFirst("");
             }
             appendInline(out, line);
             if (size != 1f) {

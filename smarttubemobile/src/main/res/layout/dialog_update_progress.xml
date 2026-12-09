@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Aviso modal de la descarga (UpdateFragment.mProgressDialog): rueda + texto -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_update_progress"
+    android:gravity="center_horizontal"
+    android:minWidth="260dp"
+    android:orientation="vertical"
+    android:padding="28dp">
+
+    <!-- Indeterminada hasta que se conoce el tamaño; luego pasa a determinada con el anillo -->
+    <ProgressBar
+        android:id="@+id/update_progress_ring"
+        style="?android:attr/progressBarStyleLarge"
+        android:layout_width="64dp"
+        android:layout_height="64dp"
+        android:indeterminate="true"
+        android:indeterminateTint="#3EA6FF"
+        android:max="100"
+        android:progressDrawable="@drawable/progress_update_ring" />
+
+    <TextView
+        android:id="@+id/update_progress_text"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="20dp"
+        android:gravity="center"
+        android:textColor="@color/nav_text"
+        android:textSize="16sp" />
+</LinearLayout>

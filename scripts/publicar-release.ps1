@@ -1,14 +1,17 @@
 ﻿<#
  Publica una release de RepMe en GitHub (prototipodigitaldev/RepMe) con el update.json que lee la app.
  Uso:
-   .\scripts\publicar-release.ps1 -Prueba -Notas "texto"     (no sube nada, no usa VirusTotal)
-   .\scripts\publicar-release.ps1 -Notas "texto"             (real: compila, analiza, publica)
- Opciones: -SinCompilar reutiliza las APK ya compiladas; -NotasArchivo <ruta> lee el changelog de un archivo.
+   .\scripts\publicar-release.ps1 -Prueba -Notas "punto 1","punto 2"   (no sube nada, no usa VirusTotal)
+   .\scripts\publicar-release.ps1 -Notas "punto 1","punto 2"           (real: compila, analiza, publica)
+ -Notas acepta varios textos (uno por punto) o un solo texto con saltos de linea: cada linea sale como "- punto"
+ en el cuerpo de la release (Markdown) y la app la muestra como "• punto".
+ Opciones: -SinCompilar reutiliza las APK ya compiladas; -NotasArchivo <ruta> lee el changelog de un archivo
+ (se publica tal cual, ya en Markdown).
 #>
 param(
     [switch]$Prueba,
     [switch]$SinCompilar,
-    [string]$Notas,
+    [string[]]$Notas,
     [string]$NotasArchivo
 )
 
@@ -57,7 +60,18 @@ if ($NotasArchivo) {
     if (-not (Test-Path $NotasArchivo)) { Falla "No existe el archivo de notas: $NotasArchivo" }
     $changelog = (Get-Content -Raw -Encoding UTF8 $NotasArchivo).Trim()
 }
-if ($Notas) { $changelog = (($changelog, $Notas.Trim()) | Where-Object { $_ }) -join "`n`n" }
+if ($Notas) {
+    # Un punto por linea: se acepta un array o un texto con saltos de linea. Se quita la vineta que ya traiga
+    # ("- ", "* ", "• ") para no duplicarla, y se deja una sola "- " por punto (lista Markdown).
+    $puntos = foreach ($n in $Notas) {
+        foreach ($l in ($n -split "?
+")) {
+            $t = $l.Trim()
+            if ($t) { '- ' + ($t -replace '^([-*+•]|\d+[.)])\s+', '') }
+        }
+    }
+    $changelog = (($changelog, ($puntos -join "`n")) | Where-Object { $_ }) -join "`n`n"
+}
 if (-not $changelog) {
     if ($Prueba) { Aviso 'Sin notas (changelog vacio).' }
     else {

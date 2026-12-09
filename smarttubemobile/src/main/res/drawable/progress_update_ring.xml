@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Rueda de progreso determinada: pista gris y arco celeste que arranca arriba (se llena con setProgress) -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@android:id/background">
+        <shape android:innerRadiusRatio="2.6" android:shape="ring" android:thicknessRatio="9" android:useLevel="false">
+            <solid android:color="#3A3A3A" />
+        </shape>
+    </item>
+    <item android:id="@android:id/progress">
+        <rotate android:fromDegrees="-90" android:pivotX="50%" android:pivotY="50%" android:toDegrees="-90">
+            <shape android:innerRadiusRatio="2.6" android:shape="ring" android:thicknessRatio="9" android:useLevel="true">
+                <solid android:color="#3EA6FF" />
+            </shape>
+        </rotate>
+    </item>
+</layer-list>

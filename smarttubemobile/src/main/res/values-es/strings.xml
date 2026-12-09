@@ -34,6 +34,9 @@
     <string name="mobile_update_news">Novedades</string>
     <string name="mobile_update_action">Actualizar</string>
     <string name="mobile_update_downloading">Descargando… %1$d %%</string>
+    <string name="mobile_update_progress">Descargando actualización… %1$d %%</string>
+    <string name="mobile_update_progress_unknown">Descargando actualización…</string>
+    <string name="mobile_update_opening">Abriendo el instalador…</string>
     <string name="mobile_update_verifying">Verificando…</string>
     <string name="mobile_update_installing">Preparando instalación…</string>
     <string name="mobile_update_waiting">Esperando tu confirmación…</string>
