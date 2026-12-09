@@ -6,7 +6,6 @@
 
 <p align="center">
   Cliente no oficial para ver videos y escuchar música en el teléfono Android.<br>
-.
 </p>
 
 > RepMe es un proyecto independiente. **No tiene relación con Google ni con YouTube.**
