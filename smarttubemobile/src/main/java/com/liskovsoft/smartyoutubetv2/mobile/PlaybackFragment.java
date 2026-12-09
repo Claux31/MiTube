@@ -5,6 +5,8 @@ import android.content.Context;
 import android.content.res.Configuration;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.GestureDetector;
+import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.VelocityTracker;
 import android.view.View;
@@ -20,6 +22,7 @@ import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
+import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.TextView;
@@ -289,6 +292,7 @@ public class PlaybackFragment extends Fragment implements PlaybackView {
         mCcButton.setOnClickListener(v -> toggleSubtitles());
         mPlayerView.findViewById(R.id.playback_settings).setOnClickListener(v -> new PlayerSettingsSheet(this, this::refreshCcButton).show());
         mShorts = new ShortsController(this, (ViewGroup) mRoot, mPlayerView, mVideoBox, mList, mFullscreenButton);
+        setupDoubleTapSeek(activity);
         applyLayoutForOrientation(isLandscape());
 
         mPlayerInitializer = new ExoPlayerInitializer(activity);
@@ -891,8 +895,8 @@ public class PlaybackFragment extends Fragment implements PlaybackView {
     private PlayerEventListener interceptSongEnd(PlayerEventListener target) {
         return (PlayerEventListener) Proxy.newProxyInstance(PlayerEventListener.class.getClassLoader(),
                 new Class<?>[]{PlayerEventListener.class}, (proxy, method, args) -> {
-                    if ("onPlayEnd".equals(method.getName()) && onSongEnded()) {
-                        return null; // ya abrimos el siguiente: common no debe saltar además
+                    if ("onPlayEnd".equals(method.getName()) && (onSongEnded() || stopAfterVideo())) {
+                        return null; // ya abrimos el siguiente (o nos quedamos quietos): common no debe saltar además
                     }
                     try {
                         return method.invoke(target, args);
@@ -928,6 +932,111 @@ public class PlaybackFragment extends Fragment implements PlaybackView {
             return true;
         }
         return false;
+    }
+
+    // ---- Doble toque para avanzar / retroceder ----
+
+    /** Tras un doble toque, los toques simples siguientes (dentro de esta ventana) siguen sumando segundos. */
+    private static final long SEEK_CHAIN_MS = 700;
+    private TextView mSeekHint;
+    private boolean mSeekChain;
+    private long mSeekTotalMs;
+    private boolean mSeekForward;
+    private final Runnable mHideSeekHint = () -> {
+        mSeekChain = false;
+        mSeekTotalMs = 0;
+        if (mSeekHint != null) {
+            mSeekHint.setVisibility(View.GONE);
+        }
+    };
+
+    /**
+     * Detector sobre la PlayerView: los botones de los controles consumen sus propios toques y no llegan aquí. El toque
+     * simple confirmado alterna los controles como lo hacía la PlayerView (que ya no ve el gesto porque lo consumimos
+     * aquí). Si no hay controles (pantalla de música) o es Shorts, se devuelve false y todo queda
+     * como antes. El único coste es la espera de ~300 ms del detector antes de confirmar un toque simple.
+     */
+    private void setupDoubleTapSeek(Context context) {
+        mSeekHint = mVideoBox.findViewById(R.id.playback_seek_hint);
+        final GestureDetector detector = new GestureDetector(context, new GestureDetector.SimpleOnGestureListener() {
+            @Override
+            public boolean onDown(MotionEvent e) {
+                return true;
+            }
+
+            @Override
+            public boolean onDoubleTap(MotionEvent e) {
+                seekByDoubleTap(e.getX());
+                return true;
+            }
+
+            @Override
+            public boolean onSingleTapUp(MotionEvent e) {
+                if (mSeekChain) { // cadena activa: suma sin esperar la confirmación
+                    seekByDoubleTap(e.getX());
+                }
+                return true;
+            }
+
+            @Override
+            public boolean onSingleTapConfirmed(MotionEvent e) {
+                if (!mSeekChain) {
+                    if (mPlayerView.isControllerVisible()) {
+                        mPlayerView.hideController();
+                    } else {
+                        mPlayerView.showController();
+                    }
+                }
+                return true;
+            }
+        });
+        mPlayerView.setOnTouchListener((v, event) -> {
+            if (!mPlayerView.getUseController() || (mShorts != null && mShorts.isActive())) {
+                return false;
+            }
+            return detector.onTouchEvent(event);
+        });
+    }
+
+    private void seekByDoubleTap(float x) {
+        boolean forward = x >= mPlayerView.getWidth() / 2f;
+        long step = PlayerData.instance(requireContext()).getSeekIncrementMs();
+        if (step <= 0) {
+            step = 10_000;
+        }
+        if (mSeekChain && forward != mSeekForward) { // cambió de lado: empieza de cero
+            mSeekTotalMs = 0;
+        }
+        mSeekForward = forward;
+        mSeekChain = true;
+        mSeekTotalMs += step;
+
+        long pos = getPositionMs();
+        long duration = getDurationMs();
+        long target = forward ? pos + step : pos - step;
+        target = Math.max(0, duration > 0 ? Math.min(target, duration) : target);
+        setPositionMs(target);
+
+        if (mSeekHint != null) {
+            ((FrameLayout.LayoutParams) mSeekHint.getLayoutParams()).gravity = Gravity.CENTER_VERTICAL | (forward ? Gravity.END : Gravity.START);
+            mSeekHint.setText((forward ? "+" : "\u2212") + (mSeekTotalMs / 1000) + " s");
+            mSeekHint.requestLayout();
+            mSeekHint.setVisibility(View.VISIBLE);
+            mSeekHint.removeCallbacks(mHideSeekHint);
+            mSeekHint.postDelayed(mHideSeekHint, SEEK_CHAIN_MS);
+        }
+    }
+
+    /**
+     * Reproducción automática apagada: un video normal se queda detenido al terminar. No aplica a Música, Shorts ni a
+     * videos que deben cerrarse solos (finishOnEnded), que siguen su camino de siempre.
+     */
+    private boolean stopAfterVideo() {
+        if (mVideo == null || mMusicSession || mVideo.finishOnEnded || mVideo.isShorts || mVideo.belongsToMusic()
+                || (mShorts != null && mShorts.isActive())) {
+            return false;
+        }
+        return !MobileSettings.isAutoplayEnabled(requireContext());
     }
 
     private boolean mModeAvailable;

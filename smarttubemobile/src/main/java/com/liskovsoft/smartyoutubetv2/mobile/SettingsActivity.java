@@ -87,6 +87,9 @@ public class SettingsActivity extends MobileActivity {
     private void buildGeneral() {
         addGroup(R.string.set_group_general);
         addRow(R.string.set_accounts, this::accountLabel, () -> new MobileAccountsDialog(this).show());
+        // Mismo dato que TV (LocaleUpdater): el idioma elegido también es el del contenido que pide la API
+        addRow(R.string.set_language, () -> localeLabel(false), () -> showLocaleChoice(false));
+        addRow(R.string.set_region, () -> localeLabel(true), () -> showLocaleChoice(true));
         addRow(R.string.set_check_updates, () -> getString(R.string.set_version, versionName()), this::checkUpdates);
 
         addGroup(R.string.set_history);
@@ -105,7 +108,6 @@ public class SettingsActivity extends MobileActivity {
                     Toast.makeText(this, R.string.set_clear_search_history_done, Toast.LENGTH_SHORT).show();
                 })
                 .show());
-        // Aquí irá «Idioma y región» (otra tarea)
     }
 
     private void buildAppearance() {
@@ -144,14 +146,18 @@ public class SettingsActivity extends MobileActivity {
         addSwitch(R.string.set_background_play, () -> MobilePlaybackService.isVideoBackgroundEnabled(this), on ->
                 mPlayerData.setBackgroundMode(on ? PlayerConstants.BACKGROUND_MODE_SOUND : PlayerConstants.BACKGROUND_MODE_DEFAULT));
 
+        addSwitch(R.string.set_autoplay, () -> MobileSettings.isAutoplayEnabled(this), on -> MobileSettings.setAutoplayEnabled(this, on));
+
+        addRow(R.string.set_double_tap, () -> getString(R.string.set_seconds, seekSeconds()), this::showSeekChoice);
+
         addRow(R.string.set_video_fit, () -> selectedTitle(fitOptions(), getString(R.string.set_fit_fit)),
                 () -> showOptions(R.string.set_video_fit, fitOptions(), null));
     }
 
     private void buildSubtitles() {
         addGroup(R.string.set_group_subtitles);
-        addRow(R.string.set_subtitle_style, () -> selectedTitle(AppDialogUtil.createSubtitleStylesCategory(this)),
-                () -> showOptions(R.string.set_subtitle_style, AppDialogUtil.createSubtitleStylesCategory(this).options, null));
+        addRow(R.string.set_subtitle_style, () -> selectedTitle(subtitleStyles(), ""),
+                () -> showOptions(R.string.set_subtitle_style, subtitleStyles(), null));
         addRow(R.string.set_subtitle_size, () -> selectedTitle(AppDialogUtil.createSubtitleSizeCategory(this)),
                 () -> showOptions(R.string.set_subtitle_size, AppDialogUtil.createSubtitleSizeCategory(this).options, null));
         addRow(R.string.set_subtitle_position, () -> selectedTitle(AppDialogUtil.createSubtitlePositionCategory(this)),
@@ -189,6 +195,112 @@ public class SettingsActivity extends MobileActivity {
                     option -> mPlayerData.setFormat(format), i == selected));
         }
         return result;
+    }
+
+    /**
+     * Estilos de subtítulo de common, con el nombre en español. Mismo orden que PlayerData#initSubtitleStyles
+     * (la selección y el guardado los hace AppDialogUtil); si cambia la cantidad se dejan los nombres originales.
+     */
+    private List<OptionItem> subtitleStyles() {
+        final int[] names = {R.string.set_sub_white_transparent, R.string.set_sub_white_semi, R.string.set_sub_white_black,
+                R.string.set_sub_yellow_transparent, R.string.set_sub_yellow_semi, R.string.set_sub_yellow_black, R.string.set_sub_system};
+        List<OptionItem> original = AppDialogUtil.createSubtitleStylesCategory(this).options;
+        if (original.size() != names.length) {
+            return original;
+        }
+        List<OptionItem> result = new ArrayList<>();
+        for (int i = 0; i < names.length; i++) {
+            final OptionItem item = original.get(i);
+            result.add(com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.UiOptionItem.from(getString(names[i]),
+                    option -> item.onSelect(true), item.isSelected()));
+        }
+        return result;
+    }
+
+    private static final int[] SEEK_SECONDS = {5, 10, 15, 20, 30, 60};
+
+    private int seekSeconds() {
+        int seconds = mPlayerData.getSeekIncrementMs() / 1000;
+        for (int option : SEEK_SECONDS) {
+            if (option == seconds) {
+                return seconds;
+            }
+        }
+        return 10; // valor de common fuera de la lista (p. ej. 25 s de TV)
+    }
+
+    private void showSeekChoice() {
+        String[] labels = new String[SEEK_SECONDS.length];
+        for (int i = 0; i < labels.length; i++) {
+            labels[i] = getString(R.string.set_seconds, SEEK_SECONDS[i]);
+        }
+        new AlertDialog.Builder(this).setTitle(R.string.set_double_tap)
+                .setSingleChoiceItems(labels, indexOf(SEEK_SECONDS, seekSeconds()), (d, which) -> {
+                    mPlayerData.setSeekIncrementMs(SEEK_SECONDS[which] * 1000);
+                    d.dismiss();
+                    refreshAll();
+                }).show();
+    }
+
+    // ---- Idioma y región (mismos datos y listas que LanguageSettingsPresenter de TV) ----
+
+    /** Pares nombre/código de las listas de common; el primero es «Sistema» / «Automática» con código vacío. */
+    private List<String[]> localeEntries(boolean country) {
+        List<String[]> result = new ArrayList<>();
+        result.add(new String[]{getString(country ? R.string.set_region_auto : R.string.set_lang_system), ""});
+        String[] raw = getResources().getStringArray(country
+                ? com.liskovsoft.smartyoutubetv2.common.R.array.supported_countries
+                : com.liskovsoft.smartyoutubetv2.common.R.array.supported_languages);
+        for (String item : com.liskovsoft.sharedutils.helpers.Helpers.sortNatural(raw)) {
+            int bar = item.lastIndexOf('|');
+            if (bar > 0) {
+                result.add(new String[]{item.substring(0, bar), item.substring(bar + 1)});
+            }
+        }
+        return result;
+    }
+
+    private String localeLabel(boolean country) {
+        com.liskovsoft.sharedutils.locale.LocaleUpdater updater = new com.liskovsoft.sharedutils.locale.LocaleUpdater(this);
+        String code = country ? updater.getPreferredCountry() : updater.getPreferredLanguage();
+        for (String[] entry : localeEntries(country)) {
+            if (entry[1].equals(code)) {
+                return entry[0];
+            }
+        }
+        return code;
+    }
+
+    private void showLocaleChoice(boolean country) {
+        com.liskovsoft.sharedutils.locale.LocaleUpdater updater = new com.liskovsoft.sharedutils.locale.LocaleUpdater(this);
+        final List<String[]> entries = localeEntries(country);
+        String current = country ? updater.getPreferredCountry() : updater.getPreferredLanguage();
+        String[] labels = new String[entries.size()];
+        int checked = 0;
+        for (int i = 0; i < labels.length; i++) {
+            labels[i] = entries.get(i)[0];
+            if (entries.get(i)[1].equals(current)) {
+                checked = i;
+            }
+        }
+        new AlertDialog.Builder(this).setTitle(country ? R.string.set_region : R.string.set_language)
+                .setSingleChoiceItems(labels, checked, (d, which) -> {
+                    d.dismiss();
+                    String code = entries.get(which)[1];
+                    if (code.equals(current)) {
+                        return;
+                    }
+                    if (country) {
+                        updater.setPreferredCountry(code);
+                    } else {
+                        updater.setPreferredLanguage(code);
+                    }
+                    // TV pide reiniciar la app; aquí se descartan las cachés de idioma (la de la app y la que la API
+                    // usa para pedir el contenido) y se recrean las pantallas (MobileActivity#onResume)
+                    com.liskovsoft.sharedutils.locale.LocaleUpdater.clearCache();
+                    com.liskovsoft.googlecommon.common.locale.LocaleManager.unhold();
+                    recreate();
+                }).show();
     }
 
     private List<OptionItem> fitOptions() {

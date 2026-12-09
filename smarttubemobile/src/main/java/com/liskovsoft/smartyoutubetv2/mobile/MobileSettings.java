@@ -17,6 +17,9 @@ final class MobileSettings {
 
     private static final String PREFS = "mobile_settings";
     private static final String KEY_THEME = "theme_mode";
+    private static final String KEY_AUTOPLAY = "autoplay_video";
+    // Caché: se consulta en cada fin de video
+    private static int sAutoplay = -1;
 
     // Caché en memoria: se consulta en cada attachBaseContext y no hace falta leer el disco cada vez
     private static int sTheme = -1;
@@ -35,6 +38,22 @@ final class MobileSettings {
         sTheme = mode;
         context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_THEME, mode).apply();
         applyDefaultNightMode(mode);
+    }
+
+    /**
+     * Reproducción automática de videos normales. Va aparte de PlayerData.getPlaybackMode porque ese modo también
+     * lo lee la Música (SongController/onSongEnded): apagarlo ahí rompería el paso al siguiente tema.
+     */
+    static boolean isAutoplayEnabled(Context context) {
+        if (sAutoplay == -1) {
+            sAutoplay = context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_AUTOPLAY, true) ? 1 : 0;
+        }
+        return sAutoplay == 1;
+    }
+
+    static void setAutoplayEnabled(Context context, boolean enabled) {
+        sAutoplay = enabled ? 1 : 0;
+        context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_AUTOPLAY, enabled).apply();
     }
 
     /** Para componentes AppCompat (diálogos); las Activity de la app no lo son y usan {@link #wrap}. */

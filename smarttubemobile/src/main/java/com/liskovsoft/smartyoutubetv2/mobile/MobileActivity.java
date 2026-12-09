@@ -25,10 +25,13 @@ import com.liskovsoft.smartyoutubetv2.common.misc.MotherActivity;
 public abstract class MobileActivity extends MotherActivity {
     // Tema con el que se creó esta pantalla: si cambia en Ajustes, al volver se recrea
     private int mThemeMode;
+    // Idioma/región con los que se creó: si cambian en Ajustes, al volver se recrea (el idioma entra en attachBaseContext)
+    private String mLocaleTag;
 
     @Override
     protected void attachBaseContext(android.content.Context base) {
         mThemeMode = MobileSettings.getThemeMode(base);
+        mLocaleTag = currentLocaleTag(base);
         // Antes del envoltorio de idioma de MotherActivity
         super.attachBaseContext(MobileSettings.wrap(base));
     }
@@ -64,13 +67,18 @@ public abstract class MobileActivity extends MotherActivity {
     protected void onResume() {
         super.onResume();
 
-        if (mThemeMode != MobileSettings.getThemeMode(this)) {
+        if (mThemeMode != MobileSettings.getThemeMode(this) || !mLocaleTag.equals(currentLocaleTag(this))) {
             recreate();
             return;
         }
 
         // Debe ir DESPUÉS de super.onResume(): ahí es donde MotherActivity esconde las barras
         restoreSystemBars(this);
+    }
+
+    private static String currentLocaleTag(android.content.Context context) {
+        java.util.Locale locale = com.liskovsoft.sharedutils.locale.LocaleUpdater.getSavedLocale(context);
+        return locale != null ? locale.toLanguageTag() : "";
     }
 
     /**
