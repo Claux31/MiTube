@@ -5,14 +5,16 @@
 <h1 align="center">RepMe</h1>
 
 <p align="center">
-  Cliente no oficial para ver videos y escuchar música en el teléfono Android.<br>
+  Cliente no oficial para ver videos y escuchar música en el teléfono Android.
 </p>
 
 > RepMe es un proyecto independiente. **No tiene relación con Google ni con YouTube.**
 
 ## Qué es
 
-RepMe es un fork de [SmartTube](https://github.com/yuliskov/SmartTube) adaptado al teléfono Android. SmartTube nació para televisores; aquí la interfaz es táctil y pensada para una mano. El código de la app está en el módulo `smarttubemobile` (el paquete interno todavía se llama `mitube`).
+RepMe es un fork de [SmartTube](https://github.com/yuliskov/SmartTube) adaptado al teléfono Android. [SmartTube](https://github.com/yuliskov/SmartTube) nació para televisores; aquí la interfaz es táctil y pensada para una mano.
+
+**RepMe se enfoca sobre todo en la música:** escuchar, repetir y armar lo que suena. El resto de la app (videos, Shorts, suscripciones) se sigue actualizando, pero las novedades principales van a ir por el lado de la música. El código de la app está en el módulo `smarttubemobile` (el paquete interno todavía se llama `mitube`).
 
 ## Funciones principales
 
@@ -60,7 +62,7 @@ Para comprobarlo tú mismo:
 
 ## Privacidad
 
-RepMe viene de SmartTube y mantiene su documento de privacidad: [PRIVACY.md](PRIVACY.md). Ojo: ese texto está escrito para la versión F-Droid de SmartTube y todavía no se ha adaptado a RepMe.
+RepMe no tiene servidores propios y el desarrollador no recibe datos tuyos. Qué se guarda en el teléfono, a qué servicios se conecta la app y para qué sirve cada permiso está en la [política de privacidad](PRIVACY.md).
 
 ## Licencia
 
