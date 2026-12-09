@@ -8,16 +8,14 @@
     android:orientation="vertical"
     android:padding="28dp">
 
-    <!-- Indeterminada hasta que se conoce el tamaño; luego pasa a determinada con el anillo -->
+    <!-- Siempre indeterminada: gira todo el tiempo; el porcentaje va solo en el texto -->
     <ProgressBar
         android:id="@+id/update_progress_ring"
         style="?android:attr/progressBarStyleLarge"
-        android:layout_width="64dp"
-        android:layout_height="64dp"
+        android:layout_width="140dp"
+        android:layout_height="140dp"
         android:indeterminate="true"
-        android:indeterminateTint="#3EA6FF"
-        android:max="100"
-        android:progressDrawable="@drawable/progress_update_ring" />
+        android:indeterminateTint="#3EA6FF" />
 
     <TextView
         android:id="@+id/update_progress_text"

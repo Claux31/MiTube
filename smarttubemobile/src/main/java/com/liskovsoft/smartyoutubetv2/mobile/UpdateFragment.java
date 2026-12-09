@@ -8,13 +8,11 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
-import android.widget.ProgressBar;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
@@ -35,36 +33,11 @@ public class UpdateFragment extends Fragment {
     private File mVerified;
     private boolean mBusy;
     private boolean mAwaitingPermission;
-    private boolean mWaitingConfirm;
-    private boolean mPausedWaiting;
     // Pantalla completa (ventana propia, no cancelable) que tapa la app, barras incluidas, desde que se pulsa «Actualizar»
-    // hasta que Android reemplaza la app. Solo se cierra por error o cancelación (ver mCancelCheck).
+    // hasta que Android reemplaza la app. Solo se cierra por error o al volver del instalador sin haber instalado.
     private Dialog mProgressDialog;
-    private ProgressBar mRing;
     private TextView mProgressText;
-    // Comprobación diferida de cancelación (único temporizador): se arma en onResume y se anula en onPause/destruir
-    private final Runnable mCancelCheck = new Runnable() {
-        @Override
-        public void run() {
-            if (!mWaitingConfirm || mButton == null) {
-                return;
-            }
-            // La app lleva ~2 s seguidos al frente. Si la sesión sigue viva el sistema aún instala (la hoja pudo cerrarse
-            // o el usuario salió a Inicio y volvió): se espera, hasta un tope. Si ya no existe y no hubo éxito, se canceló.
-            boolean alive = UpdateInstaller.sessionAlive(requireContext());
-            if (alive && SystemClock.elapsedRealtime() - mWaitSince < MAX_WAIT_MS) {
-                mButton.postDelayed(this, 2000);
-                return;
-            }
-            mWaitingConfirm = false;
-            hideProgress();
-            showError(getString(alive ? R.string.mobile_update_err_install : R.string.mobile_update_err_cancelled));
-            UpdateInstaller.abandonSession(requireContext());
-            setBusy(false, null);
-        }
-    };
-    private static final long MAX_WAIT_MS = 60_000;
-    private long mWaitSince;
+    private static final int REQ_INSTALL = 4711;
 
     private final UpdateInstaller.Listener mListener = new UpdateInstaller.Listener() {
         @Override
@@ -72,12 +45,8 @@ public class UpdateFragment extends Fragment {
             if (mButton != null) {
                 mButton.setText(getString(R.string.mobile_update_downloading, percent));
             }
-            if (mRing != null) {
-                // Ya se conoce el tamaño: de la rueda girando pasa al anillo con porcentaje (solo cambia al variar el número)
-                if (mRing.isIndeterminate()) {
-                    mRing.setIndeterminate(false);
-                }
-                mRing.setProgress(percent);
+            if (mProgressText != null) {
+                // La rueda siempre gira; el porcentaje va solo en el texto
                 mProgressText.setText(getString(R.string.mobile_update_progress, percent));
             }
         }
@@ -96,9 +65,7 @@ public class UpdateFragment extends Fragment {
             if (mButton == null) {
                 return;
             }
-            mWaitingConfirm = false;
             hideProgress();
-            UpdateInstaller.abandonSession(requireContext());
             showError(message);
             setBusy(false, null);
         }
@@ -130,7 +97,6 @@ public class UpdateFragment extends Fragment {
         changelog.setMovementMethod(android.text.method.LinkMovementMethod.getInstance()); // enlaces https tocables
         mButton.setOnClickListener(v -> onUpdateClicked());
 
-        UpdateInstaller.setStatusListener(mListener);
         return root;
     }
 
@@ -145,35 +111,18 @@ public class UpdateFragment extends Fragment {
             } else {
                 showError(getString(R.string.mobile_update_err_perm));
             }
-        } else if (mWaitingConfirm && mPausedWaiting && mButton != null) {
-            // Volvió del instalador. No se cierra la pantalla de carga todavía: las hojas del sistema son translúcidas y
-            // pueden provocar pausas/reanudaciones transitorias. Solo si se mantiene al frente se da por cancelado.
-            mButton.postDelayed(mCancelCheck, 2000);
         }
-        mPausedWaiting = false;
-    }
-
-    @Override
-    public void onPause() {
-        super.onPause();
-        if (mButton != null) {
-            mButton.removeCallbacks(mCancelCheck);
-        }
-        mPausedWaiting = mWaitingConfirm;
+        // Con el instalador abierto NO se toca la pantalla de carga: se cierra solo en onActivityResult
     }
 
     @Override
     public void onDestroyView() {
         super.onDestroyView();
-        if (mButton != null) {
-            mButton.removeCallbacks(mCancelCheck);
-        }
         if (mTask != null) {
             mTask.cancel(); // detiene la descarga y borra lo bajado
             mTask = null;
         }
         hideProgress();
-        UpdateInstaller.setStatusListener(null);
         mButton = null;
         mError = null;
     }
@@ -221,31 +170,26 @@ public class UpdateFragment extends Fragment {
             setBusy(false, null);
             return;
         }
-        setBusy(true, getString(R.string.mobile_update_installing));
+        setBusy(true, getString(R.string.mobile_update_installing_screen));
         showProgress(getString(R.string.mobile_update_installing_screen));
-        if (mRing != null && !mRing.isIndeterminate()) {
-            mRing.setIndeterminate(true); // ya no hay porcentaje: solo la rueda girando
+        try {
+            // Instalador clásico del sistema: al terminar muestra «Listo / Abrir». Solo vuelve aquí si se cancela o falla
+            startActivityForResult(UpdateInstaller.installIntent(requireContext(), mVerified), REQ_INSTALL);
+        } catch (RuntimeException e) {
+            mListener.onError(getString(R.string.mobile_update_err_install));
         }
-        UpdateInstaller.install(requireContext(), mVerified, new UpdateInstaller.Listener() {
-            @Override
-            public void onProgress(int percent) {
-            }
+    }
 
-            @Override
-            public void onVerified(File apk) {
-            }
-
-            @Override
-            public void onError(String message) {
-                mListener.onError(message);
-            }
-        });
-        // Tras confirmar la sesión el sistema abre su propio recuadro; hasta entonces el botón queda esperando
-        mWaitingConfirm = true;
-        mWaitSince = SystemClock.elapsedRealtime();
-        if (mButton != null) {
-            mButton.setText(R.string.mobile_update_waiting);
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQ_INSTALL || mButton == null) {
+            return;
         }
+        // Cualquier resultado: si hubiera instalado, la app ya estaría muerta. Se libera la pantalla para reintentar
+        hideProgress();
+        setBusy(false, null);
     }
 
     private boolean canInstall() {
@@ -301,7 +245,6 @@ public class UpdateFragment extends Fragment {
             if (d.getWindow() != null) {
                 d.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
             }
-            mRing = d.findViewById(R.id.update_progress_ring);
             mProgressText = d.findViewById(R.id.update_progress_text);
             mProgressDialog = d;
             d.show();
@@ -315,7 +258,6 @@ public class UpdateFragment extends Fragment {
                 mProgressDialog.dismiss();
             }
             mProgressDialog = null;
-            mRing = null;
             mProgressText = null;
         }
     }

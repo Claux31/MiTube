@@ -135,10 +135,6 @@
             android:exported="false"
             android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|layoutDirection"
             android:screenOrientation="unspecified" />
-        <!-- Estado de la instalación de la actualización (PackageInstaller). No exportado: solo el sistema lo invoca por el PendingIntent -->
-        <receiver
-            android:name=".UpdateInstallReceiver"
-            android:exported="false" />
         <!-- Notificación y servicio en primer plano para que el audio siga con la pantalla bloqueada o la app en segundo plano -->
         <service
             android:name=".MobilePlaybackService"

@@ -1,26 +1,24 @@
 package com.liskovsoft.smartyoutubetv2.mobile;
 
-import android.annotation.SuppressLint;
-import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
-import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.content.pm.Signature;
 import android.content.pm.SigningInfo;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 
+import androidx.core.content.FileProvider;
+
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.lang.ref.WeakReference;
 import java.net.HttpURLConnection;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -33,15 +31,13 @@ import java.util.TreeSet;
  * usuario toca «Actualizar»; los avisos a la pantalla llegan siempre en el hilo principal.
  * <p>
  * Orden de seguridad: sha256 del archivo (contra update.json) -> paquete, versión y firma del APK -> solo entonces se
- * entrega a PackageInstaller, que además pide la confirmación del usuario con el instalador del sistema.
+ * entrega al instalador del sistema, que pide la confirmación del usuario y al final muestra «Listo / Abrir».
  */
 final class UpdateInstaller {
     private static final String TAG = UpdateInstaller.class.getSimpleName();
 
     /** SHA-256 del certificado con el que se firman las versiones de MiTube (solo se exige en release). */
     private static final String PINNED_CERT_SHA256 = "07ce3d20e7be21b55f856c28b7a3d2586294433a7e1633a382f6d39aadfdf4e8";
-
-    static final String ACTION_STATUS = "org.smarttube.stable.mobile.UPDATE_STATUS";
 
     interface Listener {
         /** Porcentaje 0..100 de la descarga. */
@@ -54,55 +50,8 @@ final class UpdateInstaller {
     }
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
-    // El receptor del instalador avisa a la pantalla abierta (si la hay) de un fallo o cancelación
-    private static WeakReference<Listener> sStatusListener = new WeakReference<>(null);
-
-    // Sesión de PackageInstaller en curso (-1 si no hay): permite saber si el sistema sigue instalando y abandonarla
-    private static volatile int sSessionId = -1;
 
     private UpdateInstaller() {
-    }
-
-    /** true mientras la sesión de instalación existe en el sistema (no se instaló ni se canceló aún). */
-    static boolean sessionAlive(Context context) {
-        int id = sSessionId;
-        if (id == -1) {
-            return false;
-        }
-        try {
-            return context.getPackageManager().getPackageInstaller().getSessionInfo(id) != null;
-        } catch (RuntimeException e) {
-            return false;
-        }
-    }
-
-    /** Abandona la sesión si sigue existiendo (al cancelar o fallar), para no dejarla colgada. */
-    static void abandonSession(Context context) {
-        int id = sSessionId;
-        sSessionId = -1;
-        if (id == -1) {
-            return;
-        }
-        try {
-            PackageInstaller pi = context.getPackageManager().getPackageInstaller();
-            if (pi.getSessionInfo(id) != null) {
-                pi.abandonSession(id);
-            }
-        } catch (RuntimeException ignored) {
-            // la sesión ya no existe
-        }
-    }
-
-    /** Quien quiera enterarse de los fallos del instalador (pantalla de actualización). */
-    static void setStatusListener(Listener listener) {
-        sStatusListener = new WeakReference<>(listener);
-    }
-
-    static void reportInstallError(String message) {
-        Listener l = sStatusListener.get();
-        if (l != null) {
-            l.onError(message);
-        }
     }
 
     /** Controla un hilo en curso: {@link #cancel()} lo detiene y borra lo descargado. */
@@ -268,49 +217,16 @@ final class UpdateInstaller {
 
     // ---- Instalación ----
 
-    /** Pasa el APK verificado a una sesión de PackageInstaller y la confirma (el sistema pide el visto bueno al usuario). */
-    static void install(Context context, File apk, Listener listener) {
-        final Context app = context.getApplicationContext();
-        new Thread(() -> {
-            PackageInstaller installer = app.getPackageManager().getPackageInstaller();
-            int id = -1;
-            try {
-                PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
-                params.setAppPackageName(app.getPackageName());
-                id = installer.createSession(params);
-                sSessionId = id;
-                try (PackageInstaller.Session session = installer.openSession(id)) {
-                    try (InputStream in = new FileInputStream(apk); OutputStream out = session.openWrite("update.apk", 0, apk.length())) {
-                        byte[] buf = new byte[64 * 1024];
-                        int n;
-                        while ((n = in.read(buf)) != -1) {
-                            out.write(buf, 0, n);
-                        }
-                        session.fsync(out);
-                    }
-                    // Explícito (a nuestro receptor, no exportado). PackageInstaller le añade datos al Intent: exige MUTABLE
-                    Intent status = new Intent(app, UpdateInstallReceiver.class).setAction(ACTION_STATUS);
-                    int piFlags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? flagMutable() : 0);
-                    PendingIntent pending = PendingIntent.getBroadcast(app, id, status, piFlags);
-                    session.commit(pending.getIntentSender());
-                }
-            } catch (IOException | RuntimeException e) {
-                Log.w(TAG, "Fallo al preparar la instalación", e);
-                if (id != -1) {
-                    try {
-                        installer.abandonSession(id);
-                    } catch (RuntimeException ignored) {
-                        // la sesión ya no existe
-                    }
-                }
-                MAIN.post(() -> listener.onError(app.getString(R.string.mobile_update_err_install)));
-            }
-        }, "update-install").start();
-    }
-
-    @SuppressLint("InlinedApi") // solo se llama con API >= 31
-    private static int flagMutable() {
-        return PendingIntent.FLAG_MUTABLE;
+    /**
+     * Intent del instalador clásico del sistema para el APK verificado. Sin EXTRA_RETURN_RESULT a propósito: con él Android
+     * no muestra la pantalla final «Listo / Abrir».
+     */
+    @SuppressWarnings("deprecation") // ACTION_INSTALL_PACKAGE sigue vigente para apps con REQUEST_INSTALL_PACKAGES
+    static Intent installIntent(Context context, File apk) {
+        Uri uri = FileProvider.getUriForFile(context, context.getPackageName() + ".update_provider", apk);
+        return new Intent(Intent.ACTION_INSTALL_PACKAGE)
+                .setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
     }
 
     // ---- Utilidades ----
