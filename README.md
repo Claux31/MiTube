@@ -12,9 +12,9 @@
 
 ## Qué es
 
-RepMe es un fork de [SmartTube](https://github.com/yuliskov/SmartTube) adaptado al teléfono Android. [SmartTube](https://github.com/yuliskov/SmartTube) nació para televisores; aquí la interfaz es táctil y pensada para una mano.
+RepMe es un fork de [SmartTube](https://github.com/yuliskov/SmartTube) adaptado al teléfono Android. [SmartTube](https://github.com/yuliskov/SmartTube) nació para televisores; aquí la interfaz es táctil y pensada para una mano. El código de la app está en el módulo `smarttubemobile` (el paquete interno todavía se llama `mitube`).
 
-**RepMe se enfoca sobre todo en la música:** escuchar, repetir y armar lo que suena. El resto de la app (videos, Shorts, suscripciones) se sigue actualizando, pero las novedades principales van a ir por el lado de la música. El código de la app está en el módulo `smarttubemobile` (el paquete interno todavía se llama `mitube`).
+**RepMe se enfoca sobre todo en la música:** escuchar, repetir y armar lo que suena. El resto de la app (videos, Shorts, suscripciones) se sigue actualizando, pero las novedades principales van a ir por el lado de la música.
 
 ## Funciones principales
 
