@@ -6,4 +6,7 @@
     <color name="mobile_background">#0F0F0F</color>
     <color name="mobile_on_background">#F1F1F1</color>
     <color name="mobile_on_background_secondary">#AAAAAA</color>
+    <!-- Barra superior de la pantalla principal: clara en tema claro, oscura en oscuro (el resto de la navegación sigue oscuro: nav_*) -->
+    <color name="topbar_bg">#0F0F0F</color>
+    <color name="topbar_text">#FFFFFF</color>
 </resources>

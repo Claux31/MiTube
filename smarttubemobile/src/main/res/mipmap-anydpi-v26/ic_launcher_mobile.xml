@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Fondo blanco y logo (PNG) al ~61 % del lienzo de 108 dp para quedar dentro de la zona segura.
+     Sin monochrome: el isologo ocupa todo el lienzo y su silueta (alfa) sería un cuadrado liso -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@color/ic_launcher_mobile_background"/>
-    <foreground android:drawable="@drawable/ic_launcher_mobile_foreground"/>
-    <monochrome android:drawable="@drawable/ic_launcher_mobile_monochrome"/>
+    <foreground android:drawable="@mipmap/ic_launcher_mobile_foreground"/>
 </adaptive-icon>

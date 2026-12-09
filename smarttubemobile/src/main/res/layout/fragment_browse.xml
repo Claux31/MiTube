@@ -17,6 +17,7 @@
             android:id="@+id/top_bar"
             android:layout_width="match_parent"
             android:layout_height="64dp"
+            android:background="@color/topbar_bg"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -28,7 +29,8 @@
                 android:contentDescription="@string/mobile_menu"
                 android:padding="12dp"
                 android:scaleType="fitCenter"
-                android:src="@drawable/ic_menu" />
+                android:src="@drawable/ic_menu"
+                android:tint="@color/topbar_text" />
 
             <ImageView
                 android:layout_width="32dp"
@@ -42,10 +44,10 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="6dp"
                 android:layout_weight="1"
+                android:fontFamily="@font/inter_black"
                 android:text="@string/mobile_brand"
-                android:textColor="@color/nav_text"
-                android:textSize="23sp"
-                android:textStyle="bold" />
+                android:textColor="@color/topbar_text"
+                android:textSize="23sp" />
 
             <ImageButton
                 android:id="@+id/search_button"
@@ -55,7 +57,8 @@
                 android:contentDescription="@string/mobile_search"
                 android:padding="12dp"
                 android:scaleType="fitCenter"
-                android:src="@drawable/ic_search" />
+                android:src="@drawable/ic_search"
+                android:tint="@color/topbar_text" />
         </LinearLayout>
 
         <FrameLayout
