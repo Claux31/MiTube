@@ -100,6 +100,15 @@ final class UpdateChecker {
      * {@code onChanged} se ejecuta en el hilo principal solo si cambió lo que hay que mostrar.
      */
     static void start(Context context, Runnable onChanged) {
+        run(context, onChanged, false, null, null);
+    }
+
+    /** Comprobación pedida por el usuario (Ajustes): ignora las 12 h. {@code onOk}/{@code onFail} corren en el hilo principal. */
+    static void checkNow(Context context, Runnable onOk, Runnable onFail) {
+        run(context, null, true, onOk, onFail);
+    }
+
+    private static void run(Context context, Runnable onChanged, boolean force, Runnable onOk, Runnable onFail) {
         final Context app = context.getApplicationContext();
         final SharedPreferences prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         if (!sCacheLoaded) {
@@ -110,10 +119,13 @@ final class UpdateChecker {
         long last = prefs.getLong(KEY_LAST_CHECK, 0);
         long now = System.currentTimeMillis();
         // Reloj movido hacia atrás (now < last): se trata como «toca»
-        if (now >= last && now - last < CHECK_EVERY_MS) {
+        if (!force && now >= last && now - last < CHECK_EVERY_MS) {
             return;
         }
         if (!sRunning.compareAndSet(false, true)) {
+            if (onFail != null) {
+                new Handler(Looper.getMainLooper()).post(onFail); // ya hay una comprobación en curso
+            }
             return;
         }
 
@@ -128,7 +140,13 @@ final class UpdateChecker {
                 if (onChanged != null && changed) {
                     new Handler(Looper.getMainLooper()).post(onChanged);
                 }
+                if (onOk != null) {
+                    new Handler(Looper.getMainLooper()).post(onOk);
+                }
             } catch (Exception e) {
+                if (onFail != null) {
+                    new Handler(Looper.getMainLooper()).post(onFail);
+                }
                 // Sin red, GitHub caído, JSON raro...: en silencio; se reintenta en el siguiente arranque
                 Log.w(TAG, "No se pudo buscar la actualización: " + e);
             } finally {

@@ -59,6 +59,19 @@
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_search"
                 android:tint="@color/topbar_text" />
+
+            <!-- Ajustes: solo visible en «Tú» sin sesión (con sesión va junto a you_search) -->
+            <ImageButton
+                android:id="@+id/top_settings"
+                android:layout_width="56dp"
+                android:layout_height="56dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/mobile_settings"
+                android:padding="12dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_settings"
+                android:tint="@color/topbar_text"
+                android:visibility="gone" />
         </LinearLayout>
 
         <FrameLayout
@@ -67,10 +80,16 @@
             android:layout_weight="1">
 
             <!-- Lista de videos -->
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/video_list"
+            <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+                android:id="@+id/swipe_refresh"
                 android:layout_width="match_parent"
-                android:layout_height="match_parent" />
+                android:layout_height="match_parent">
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/video_list"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent" />
+            </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
 
             <ProgressBar
                 android:id="@+id/progress"
@@ -197,11 +216,23 @@
                         android:layout_width="56dp"
                         android:layout_height="56dp"
                         android:layout_gravity="center_vertical|end"
+                        android:layout_marginEnd="56dp"
                         android:background="?android:attr/selectableItemBackgroundBorderless"
                         android:contentDescription="@string/mobile_search"
                         android:padding="12dp"
                         android:scaleType="fitCenter"
                         android:src="@drawable/ic_search" />
+
+                    <ImageButton
+                        android:id="@+id/you_settings"
+                        android:layout_width="56dp"
+                        android:layout_height="56dp"
+                        android:layout_gravity="center_vertical|end"
+                        android:background="?android:attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/mobile_settings"
+                        android:padding="12dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/ic_settings" />
                 </FrameLayout>
 
                 <LinearLayout

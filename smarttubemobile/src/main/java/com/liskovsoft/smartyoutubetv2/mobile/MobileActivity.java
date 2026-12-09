@@ -23,6 +23,16 @@ import com.liskovsoft.smartyoutubetv2.common.misc.MotherActivity;
  * se aplican los insets como padding al contenido.
  */
 public abstract class MobileActivity extends MotherActivity {
+    // Tema con el que se creó esta pantalla: si cambia en Ajustes, al volver se recrea
+    private int mThemeMode;
+
+    @Override
+    protected void attachBaseContext(android.content.Context base) {
+        mThemeMode = MobileSettings.getThemeMode(base);
+        // Antes del envoltorio de idioma de MotherActivity
+        super.attachBaseContext(MobileSettings.wrap(base));
+    }
+
     @Override
     protected void onCreate(android.os.Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -53,6 +63,11 @@ public abstract class MobileActivity extends MotherActivity {
     @Override
     protected void onResume() {
         super.onResume();
+
+        if (mThemeMode != MobileSettings.getThemeMode(this)) {
+            recreate();
+            return;
+        }
 
         // Debe ir DESPUÉS de super.onResume(): ahí es donde MotherActivity esconde las barras
         restoreSystemBars(this);

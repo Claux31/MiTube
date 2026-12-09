@@ -35,6 +35,9 @@ public class MobileApplication extends Application implements Configuration.Prov
     public void onCreate() {
         super.onCreate();
 
+        // Tema elegido en Ajustes, antes de que se cree ninguna pantalla
+        MobileSettings.applyDefaultNightMode(MobileSettings.getThemeMode(this));
+
         // Igual que TV: Conscrypt se inicializa ANTES de leer preferencias
         Provider conscryptProvider = null;
         try {

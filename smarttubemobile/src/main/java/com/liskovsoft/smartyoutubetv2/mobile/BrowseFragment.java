@@ -157,6 +157,13 @@ public class BrowseFragment extends Fragment implements BrowseView {
     private final List<BrowseSection> mDrawerSections = new ArrayList<>();
     private boolean mNavRebuildPosted;
     private RecyclerView mVideoList;
+    // Tirar hacia abajo para recargar la sección. mRefreshing: se espera contenido nuevo; se apaga al llegar, al fallar o a los 15 s
+    private androidx.swiperefreshlayout.widget.SwipeRefreshLayout mSwipe;
+    private boolean mRefreshing;
+    private final Runnable mStopRefresh = () -> setRefreshing(false);
+    private View mTopSettings;
+    /** Ajustes pide abrir la pantalla de actualización al volver (tras «Buscar actualizaciones»). */
+    static boolean sShowUpdateOnResume;
     private ProgressBar mProgress;
     private View mErrorView;
     // El recuadro de contraseña se abre solo una vez por cada vez que aparece la sección de bloqueo
@@ -202,6 +209,22 @@ public class BrowseFragment extends Fragment implements BrowseView {
         sBottomBarRef = new java.lang.ref.WeakReference<>(mBottomBar);
         mDrawerList = root.findViewById(R.id.drawer_list);
         mVideoList = root.findViewById(R.id.video_list);
+        mSwipe = root.findViewById(R.id.swipe_refresh);
+        mSwipe.setColorSchemeResources(R.color.mobile_accent);
+        mSwipe.setProgressBackgroundColorSchemeResource(R.color.mobile_background);
+        mSwipe.setOnRefreshListener(() -> {
+            if (mBrowsePresenter == null) {
+                mSwipe.setRefreshing(false);
+                return;
+            }
+            mRefreshing = true;
+            mProgress.setVisibility(View.GONE); // basta con el indicador del gesto
+            mSwipe.postDelayed(mStopRefresh, 15000); // tope por si no llega nada
+            mBrowsePresenter.refresh(false);
+        });
+        mTopSettings = root.findViewById(R.id.top_settings);
+        mTopSettings.setOnClickListener(v -> openSettings());
+        root.findViewById(R.id.you_settings).setOnClickListener(v -> openSettings());
         mProgress = root.findViewById(R.id.progress);
         mErrorView = root.findViewById(R.id.error_view);
         mYouView = root.findViewById(R.id.you_view);
@@ -400,6 +423,12 @@ public class BrowseFragment extends Fragment implements BrowseView {
         mDrawerList = null;
         mBackCallback = null;
         mNavRebuildPosted = false;
+        if (mSwipe != null) {
+            mSwipe.removeCallbacks(mStopRefresh);
+        }
+        mRefreshing = false;
+        mSwipe = null;
+        mTopSettings = null;
         mVideoList = null;
         mProgress = null;
         mErrorView = null;
@@ -436,6 +465,11 @@ public class BrowseFragment extends Fragment implements BrowseView {
 
         // Al volver del inicio de sesión o del diálogo de cuenta
         refreshAccount();
+
+        if (sShowUpdateOnResume) {
+            sShowUpdateOnResume = false;
+            showUpdate();
+        }
 
         if (mBrowsePresenter != null && !mIsFragmentCreated) {
             mBrowsePresenter.onViewResumed();
@@ -495,6 +529,12 @@ public class BrowseFragment extends Fragment implements BrowseView {
         }
         if (mYouAccountView != null) {
             mYouAccountView.setVisibility(mYouSelected && session ? View.VISIBLE : View.GONE);
+        }
+        if (mTopSettings != null) {
+            mTopSettings.setVisibility(mYouSelected && !session ? View.VISIBLE : View.GONE);
+        }
+        if (mSwipe != null) {
+            mSwipe.setEnabled(!mYouSelected); // «Tú» tapa la lista: sin gesto
         }
         if (!session) {
             mYouListsKey = null; // al volver a iniciar sesión se piden de nuevo
@@ -848,6 +888,19 @@ public class BrowseFragment extends Fragment implements BrowseView {
                 mAction.dispose();
                 mAction = null;
             }
+        }
+    }
+
+    private void openSettings() {
+        startActivity(new android.content.Intent(requireContext(), SettingsActivity.class));
+    }
+
+    /** Apaga el indicador de «tirar para actualizar» (y su tope de seguridad). */
+    private void setRefreshing(boolean refreshing) {
+        mRefreshing = refreshing;
+        if (mSwipe != null) {
+            mSwipe.removeCallbacks(mStopRefresh);
+            mSwipe.setRefreshing(refreshing);
         }
     }
 
@@ -1584,6 +1637,7 @@ public class BrowseFragment extends Fragment implements BrowseView {
         // Puede llegar desde cualquier hilo y antes de onCreateView (vistas null): se pasa al
         // hilo principal y se comprueba ahí. Si la vista aún no existe no hay dónde mostrarlo.
         new Handler(Looper.getMainLooper()).post(() -> {
+            setRefreshing(false);
             // Sin esto quedaba en pantalla la lista de la pestaña anterior, como si fuera la actual
             mVideos.clear();
             mMusicRows.clear();
@@ -1627,7 +1681,10 @@ public class BrowseFragment extends Fragment implements BrowseView {
 
         new Handler(Looper.getMainLooper()).post(() -> {
             if (mProgress != null) {
-                mProgress.setVisibility(show ? View.VISIBLE : View.GONE);
+                mProgress.setVisibility(show && !mRefreshing ? View.VISIBLE : View.GONE);
+            }
+            if (!show && mRefreshing) {
+                setRefreshing(false); // llegó el contenido nuevo
             }
         });
     }

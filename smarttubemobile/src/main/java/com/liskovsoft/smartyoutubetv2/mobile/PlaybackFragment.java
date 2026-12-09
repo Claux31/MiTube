@@ -436,8 +436,20 @@ public class PlaybackFragment extends Fragment implements PlaybackView {
         applyBarsForOrientation();
 
         mHidden = false;
+        applyResizeSetting(); // por si se cambió en Ajustes mientras la capa estaba oculta
         mPlaybackPresenter.onViewResumed();
         mShorts.onResume();
+    }
+
+    /**
+     * Ajuste del video elegido en Ajustes (PlayerData: Ajustar / Rellenar / Zoom). :common solo lo aplica en
+     * PlayerUIController#onInit, que el reproductor móvil no dispara, por eso se hace aquí.
+     * Con un Short a pantalla completa manda su ZOOM temporal (ShortsController guarda y restaura el modo).
+     */
+    private void applyResizeSetting() {
+        if (mPlayerView != null && (mShorts == null || !mShorts.isActive())) {
+            mPlayerView.setResizeMode(PlayerData.instance(requireContext()).getResizeMode());
+        }
     }
 
     /** Lo que hacía onPause de la Activity. */
@@ -1734,6 +1746,7 @@ public class PlaybackFragment extends Fragment implements PlaybackView {
         }
         updateAudioOnlyUi(); // la barra de la pantalla de música necesita el player nuevo
 
+        applyResizeSetting();
         mPlaybackPresenter.setView(this); // por si otra vista (embed) la reemplazó
         mPlaybackPresenter.onEngineInitialized(); // aquí arranca la carga del video
     }

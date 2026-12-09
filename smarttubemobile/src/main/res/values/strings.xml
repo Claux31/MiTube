@@ -107,4 +107,47 @@
     <string name="mobile_update_err_download">No se pudo descargar la actualización. Revisa tu conexión</string>
     <string name="mobile_update_err_install">No se pudo instalar la actualización</string>
     <string name="mobile_update_err_cancelled">Instalación cancelada</string>
+
+    <!-- Ajustes generales (SettingsActivity) -->
+    <string name="mobile_settings">Ajustes</string>
+    <string name="set_group_general">General</string>
+    <string name="set_accounts">Cuentas</string>
+    <string name="set_no_session">Sin sesión iniciada</string>
+    <string name="set_check_updates">Buscar actualizaciones</string>
+    <string name="set_version">Versión %1$s</string>
+    <string name="set_checking">Buscando actualizaciones…</string>
+    <string name="set_up_to_date">Ya tienes la última versión</string>
+    <string name="set_check_failed">No se pudo comprobar. Revisa tu conexión</string>
+    <string name="set_history">Historial</string>
+    <string name="set_pause_watch_history">Pausar historial de reproducciones</string>
+    <string name="set_pause_search_history">Pausar historial de búsqueda</string>
+    <string name="set_clear_search_history">Borrar historial de búsqueda</string>
+    <string name="set_clear_search_history_confirm">¿Borrar todo el historial de búsqueda?</string>
+    <string name="set_clear_search_history_done">Historial de búsqueda borrado</string>
+    <string name="set_confirm_delete">Borrar</string>
+    <string name="set_group_appearance">Apariencia</string>
+    <string name="set_theme">Tema</string>
+    <string name="set_theme_light">Claro</string>
+    <string name="set_theme_dark">Oscuro</string>
+    <string name="set_theme_system">Según el sistema</string>
+    <string name="set_group_quality">Calidad</string>
+    <string name="set_video_quality">Calidad de video por defecto</string>
+    <string name="set_audio_quality">Calidad de audio por defecto</string>
+    <string name="set_audio_auto">Automática</string>
+    <string name="set_audio_aac">AAC</string>
+    <string name="set_audio_ac3">Dolby Digital (AC3)</string>
+    <string name="set_group_playback">Reproducción</string>
+    <string name="set_background_play">Reproducción en segundo plano</string>
+    <string name="set_video_fit">Ajuste del video</string>
+    <string name="set_fit_fit">Ajustar</string>
+    <string name="set_fit_fill">Rellenar</string>
+    <string name="set_fit_zoom">Zoom</string>
+    <string name="set_group_subtitles">Subtítulos</string>
+    <string name="set_subtitle_style">Estilo</string>
+    <string name="set_subtitle_size">Tamaño</string>
+    <string name="set_subtitle_position">Posición</string>
+    <string name="set_group_live_chat">Chat en vivo</string>
+    <string name="set_live_chat">Mostrar chat en vivo</string>
+    <string name="set_on">Activado</string>
+    <string name="set_off">Desactivado</string>
 </resources>

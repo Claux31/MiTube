@@ -109,6 +109,8 @@ dependencies {
 
     // Fase 2: listas táctiles de BrowseFragment. :common no lo expone (usa 'implementation').
     implementation 'androidx.recyclerview:recyclerview:1.2.1'
+    // Tirar hacia abajo para recargar la lista (BrowseFragment)
+    implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.1.0'
     // SliderPanel de Slidr (lo adjunta MotherActivity): se necesita para bloquearlo, ver MobileActivity#onCreate
     implementation project(':slidableactivity')
     // Menú lateral (drawer) de secciones

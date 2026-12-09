@@ -129,6 +129,12 @@
             android:theme="@style/MobileDialogTheme"
             android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|layoutDirection"
             android:screenOrientation="unspecified" />
+        <!-- Ajustes generales (rueda de la pestaña «Tú»). Sin ViewManager: se abre y se cierra sola -->
+        <activity
+            android:name=".SettingsActivity"
+            android:exported="false"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|layoutDirection"
+            android:screenOrientation="unspecified" />
         <!-- Estado de la instalación de la actualización (PackageInstaller). No exportado: solo el sistema lo invoca por el PendingIntent -->
         <receiver
             android:name=".UpdateInstallReceiver"
