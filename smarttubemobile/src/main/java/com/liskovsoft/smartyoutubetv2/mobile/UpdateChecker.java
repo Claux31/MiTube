@@ -222,7 +222,7 @@ final class UpdateChecker {
         if (name.isEmpty()) {
             name = String.valueOf(versionCode);
         }
-        return new Offer(versionCode, name, cleanMarkdown(release.optString("body", "")), vt.optInt("engines", 0),
+        return new Offer(versionCode, name, limitBody(release.optString("body", "")), vt.optInt("engines", 0),
                 vtUrl, apkUrl, sha.toLowerCase(Locale.ROOT));
     }
 
@@ -262,20 +262,12 @@ final class UpdateChecker {
         }
     }
 
-    /** Markdown simple a texto plano: sin #, **, `, y viñetas con «•». */
-    static String cleanMarkdown(String md) {
+    /** Body de la release tal cual (Markdown), con tope de 4000 caracteres; se le da formato al mostrarlo (MarkdownLite). */
+    static String limitBody(String md) {
         if (md == null) {
             return "";
         }
-        StringBuilder out = new StringBuilder();
-        for (String line : md.replace("\r", "").split("\n")) {
-            String l = line.trim();
-            l = l.replaceFirst("^#+\\s*", "");
-            l = l.replaceFirst("^[-*+]\\s+", "• ");
-            l = l.replace("**", "").replace("__", "").replace("`", "");
-            out.append(l).append('\n');
-        }
-        String text = out.toString().trim();
+        String text = md.trim();
         return text.length() > 4000 ? text.substring(0, 4000) + "…" : text;
     }
 

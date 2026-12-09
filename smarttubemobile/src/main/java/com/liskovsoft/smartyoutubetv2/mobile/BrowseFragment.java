@@ -508,7 +508,7 @@ public class BrowseFragment extends Fragment implements BrowseView {
         }
         if (mTopBar != null) {
             // Con la lista abierta ella trae su propia cabecera (título y atrás)
-            mTopBar.setVisibility(mUploadsShown || mSearchShown || mUpdateShown || (mYouSelected && session) ? View.GONE : View.VISIBLE);
+            mTopBar.setVisibility(mUploadsShown || mSearchShown || (mYouSelected && session) ? View.GONE : View.VISIBLE);
         }
     }
 
@@ -563,7 +563,7 @@ public class BrowseFragment extends Fragment implements BrowseView {
         }
         ViewManager.instance(requireContext().getApplicationContext()).setOverlayShown(ChannelUploadsView.class, shown);
         if (mTopBar != null) {
-            mTopBar.setVisibility(shown || mSearchShown || mUpdateShown || (mYouSelected && mAccount != null) ? View.GONE : View.VISIBLE);
+            mTopBar.setVisibility(shown || mSearchShown || (mYouSelected && mAccount != null) ? View.GONE : View.VISIBLE);
         }
     }
 
@@ -601,7 +601,7 @@ public class BrowseFragment extends Fragment implements BrowseView {
             mUpdateBack.setEnabled(shown);
         }
         if (mTopBar != null) {
-            mTopBar.setVisibility(shown || mUploadsShown || mSearchShown || (mYouSelected && mAccount != null) ? View.GONE : View.VISIBLE);
+            mTopBar.setVisibility(mUploadsShown || mSearchShown || (mYouSelected && mAccount != null) ? View.GONE : View.VISIBLE);
         }
     }
 
@@ -659,7 +659,7 @@ public class BrowseFragment extends Fragment implements BrowseView {
         }
         ViewManager.instance(requireContext().getApplicationContext()).setOverlayShown(SearchView.class, shown);
         if (mTopBar != null) {
-            mTopBar.setVisibility(shown || mUploadsShown || mUpdateShown || (mYouSelected && mAccount != null) ? View.GONE : View.VISIBLE);
+            mTopBar.setVisibility(shown || mUploadsShown || (mYouSelected && mAccount != null) ? View.GONE : View.VISIBLE);
         }
     }
 
@@ -1687,22 +1687,23 @@ public class BrowseFragment extends Fragment implements BrowseView {
             return mAccount != null;
         }
 
-        /** «Actualización disponible»: primera fila del menú, solo con una actualización verificada. */
+        /** «Actualizar»: fila bajo la cabecera de cuenta, solo con una actualización verificada. */
         private boolean hasUpdate() {
             return UpdateChecker.offer() != null;
         }
 
-        /** Filas fijas antes de las secciones (actualización y cabecera de cuenta). */
+        /** Filas fijas antes de las secciones (cabecera de cuenta y actualización). */
         private int offset() {
             return (hasUpdate() ? 1 : 0) + (hasHeader() ? 1 : 0);
         }
 
         @Override
         public int getItemViewType(int position) {
-            if (hasUpdate() && position == 0) {
-                return TYPE_UPDATE;
+            // Orden: cabecera de cuenta, «Actualizar» (si hay oferta) y luego las secciones
+            if (hasHeader() && position == 0) {
+                return TYPE_HEADER;
             }
-            return hasHeader() && position == (hasUpdate() ? 1 : 0) ? TYPE_HEADER : TYPE_SECTION;
+            return hasUpdate() && position == (hasHeader() ? 1 : 0) ? TYPE_UPDATE : TYPE_SECTION;
         }
 
         @NonNull
@@ -1803,9 +1804,9 @@ public class BrowseFragment extends Fragment implements BrowseView {
                 return;
             }
             final int accent = 0xFF3EA6FF;
-            holder.title.setText(getString(R.string.mobile_update_drawer, offer.versionName));
+            holder.title.setText(getString(R.string.mobile_update_drawer_short));
             holder.title.setTextColor(accent);
-            holder.title.setTypeface(null, Typeface.BOLD);
+            holder.title.setTypeface(null, Typeface.NORMAL);
             holder.itemView.setBackgroundColor(0);
             LinearLayout.LayoutParams ip = (LinearLayout.LayoutParams) holder.icon.getLayoutParams();
             ip.width = ip.height = dp(34);

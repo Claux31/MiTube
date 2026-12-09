@@ -86,8 +86,10 @@
     <string name="mobile_you_view_channel">View channel</string>
     <!-- Actualización (UpdateFragment) -->
     <string name="mobile_update_drawer">Actualización disponible · v%1$s</string>
+    <string name="mobile_update_drawer_short">Update</string>
+    <string name="mobile_update_section">Update</string>
     <string name="mobile_update_vt">VirusTotal: limpio (%1$d/%2$d motores)</string>
-    <string name="mobile_update_title">MiTube %1$s</string>
+    <string name="mobile_update_title">Version %1$s</string>
     <string name="mobile_update_installed">Instalada: %1$s</string>
     <string name="mobile_update_news">Novedades</string>
     <string name="mobile_update_action">Actualizar</string>
