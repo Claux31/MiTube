@@ -30,7 +30,7 @@ RepMe es un fork de [SmartTube](https://github.com/yuliskov/SmartTube) adaptado 
 
 ## Cómo instalar
 
-1. Entra a [Releases](https://github.com/prototipodigitaldev/RepMe/releases) y abre la versión más reciente (hoy, 0.1.6).
+1. Entra a [Releases](https://github.com/prototipodigitaldev/RepMe/releases) y abre la versión más reciente (hoy, 0.1.7).
 2. Descarga **un solo** APK, según tu teléfono:
    - `RepMe-ststable-arm64-v8a-release.apk`: para casi todos los teléfonos actuales (procesador de 64 bits). Si no sabes cuál elegir, prueba este primero.
    - `RepMe-ststable-armeabi-v7a-release.apk`: para teléfonos más viejos o de 32 bits.
