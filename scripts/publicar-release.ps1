@@ -1,5 +1,5 @@
 ﻿<#
- Publica una release de MiTube en GitHub (Claux31/MiTube) con el update.json que lee la app.
+ Publica una release de RepMe en GitHub (Claux31/RepMe) con el update.json que lee la app.
  Uso:
    .\scripts\publicar-release.ps1 -Prueba -Notas "texto"     (no sube nada, no usa VirusTotal)
    .\scripts\publicar-release.ps1 -Notas "texto"             (real: compila, analiza, publica)
@@ -14,7 +14,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-$Repo        = 'Claux31/MiTube'
+$Repo        = 'Claux31/RepMe'
 $CertFijado  = '07ce3d20e7be21b55f856c28b7a3d2586294433a7e1633a382f6d39aadfdf4e8'
 $Abis        = @('arm64-v8a', 'armeabi-v7a')
 $ClaveVT     = Join-Path $env:USERPROFILE '.mitube\virustotal.key'
@@ -124,7 +124,7 @@ if (-not $apksigner) { Falla 'No encuentro apksigner.bat (revisa ANDROID_HOME, A
 
 $apks = [ordered]@{}
 foreach ($abi in $Abis) {
-    $nombre = "MiTube-ststable-$abi-release.apk"
+    $nombre = "RepMe-ststable-$abi-release.apk"
     $ruta = Join-Path $dirApk $nombre
     if (-not (Test-Path $ruta)) { Falla "No existe la APK $ruta (si la firma no esta configurada, puede llamarse ...-unsigned.apk)." }
 
@@ -132,7 +132,7 @@ foreach ($abi in $Abis) {
     if ($f.Codigo -ne 0) { Falla "apksigner no verifica $nombre (¿sin firmar?):`n$($f.Salida)" }
     if ($f.Salida -notmatch '(?i)certificate SHA-256 digest:\s*([0-9a-f]{64})') { Falla "No pude leer el certificado de $nombre." }
     if ($Matches[1].ToLower() -ne $CertFijado) {
-        Falla "La APK $nombre no esta firmada con la llave de MiTube (certificado $($Matches[1]))."
+        Falla "La APK $nombre no esta firmada con la llave de RepMe (certificado $($Matches[1]))."
     }
     Info "Firma OK: $nombre"
 
@@ -264,7 +264,7 @@ $rutaNotas = Join-Path $out 'notas.md'
 $archivos = @()
 foreach ($abi in $Abis) { $archivos += (Join-Path $out $apks[$abi].File) }
 $archivos += $rutaJson
-$ghArgs = @('release', 'create', $tag) + $archivos + @('--repo', $Repo, '--title', "MiTube $versionName", '--notes-file', $rutaNotas, '--latest')
+$ghArgs = @('release', 'create', $tag) + $archivos + @('--repo', $Repo, '--title', "RepMe $versionName", '--notes-file', $rutaNotas, '--latest')
 
 if ($Prueba) {
     Info 'Modo de prueba: este comando NO se ejecuta:'
