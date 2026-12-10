@@ -85,3 +85,10 @@ RepMe no tiene servidores propios y el desarrollador no recibe datos tuyos. Qué
 
 - [SmartTube](https://github.com/yuliskov/SmartTube), de yuliskov y sus colaboradores: la base de todo este proyecto.
 - [ExoPlayer](https://github.com/google/ExoPlayer) para la reproducción, [Glide](https://github.com/bumptech/glide) para las miniaturas, [RxJava](https://github.com/ReactiveX/RxJava) y las bibliotecas AndroidX.
+
+## Apoyá el proyecto
+
+RepMe es gratis. Si te sirve y querés ayudar a que siga creciendo, podés aportar al desarrollo con una donación:
+
+- [Ko-fi](https://ko-fi.com/prototipoimperfecto)
+- [Cafecito](https://cafecito.app/clauxito)
