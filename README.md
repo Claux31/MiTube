@@ -16,6 +16,19 @@ RepMe es un fork de [SmartTube](https://github.com/yuliskov/SmartTube) adaptado 
 
 **RepMe se enfoca sobre todo en la música:** escuchar, repetir y armar lo que suena. El resto de la app (videos, Shorts, suscripciones) se sigue actualizando, pero las novedades principales van a ir por el lado de la música.
 
+## Capturas
+
+<p align="center">
+  <img src="docs/capturas/06-musica-inicio.png" width="240" alt="Inicio de Música">
+  <img src="docs/capturas/01-musica.png" width="240" alt="Búsqueda en Música">
+  <img src="docs/capturas/02-reproductor-musica.png" width="240" alt="Reproductor de música">
+</p>
+<p align="center">
+  <img src="docs/capturas/03-inicio.png" width="240" alt="Inicio">
+  <img src="docs/capturas/04-barra-lateral.png" width="240" alt="Menú lateral">
+  <img src="docs/capturas/05-reproductor-video.png" width="240" alt="Reproductor de video">
+</p>
+
 ## Funciones principales
 
 - Pantalla principal con búsqueda (sugerencias e historial), pestaña **Tú** y menú lateral con Suscripciones e Historial.
