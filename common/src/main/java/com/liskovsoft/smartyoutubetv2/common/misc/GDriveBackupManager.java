@@ -170,6 +170,8 @@ public class GDriveBackupManager {
                     if (names == null)
                         return;
 
+                    java.util.Map<String, byte[]> accounts = BackupExclusions.snapshot(new File(mFilesDir));
+
                     // remove old data
                     for (String dataDir : mDataDirs) {
                         FileHelpers.delete(dataDir);
@@ -184,6 +186,9 @@ public class GDriveBackupManager {
                         DriveService.getFile(Uri.parse(String.format("%s/%s", backupDir, name)))
                                 .blockingSubscribe(inputStream -> FileHelpers.copy(inputStream, new File(mSharedPrefs, fixAltPackageName(name))));
                     }
+
+                    BackupExclusions.strip(new File(mSharedPrefs), null);
+                    BackupExclusions.reapply(new File(mFilesDir), accounts);
 
                     // NOTE: Don't restart the app, just kill. The reboot will broke the files.
                     // To apply settings we need to kill the app
@@ -206,6 +211,9 @@ public class GDriveBackupManager {
 
                     File sharedPrefs = new File(mSharedPrefs);
 
+                    // Cuentas de este teléfono: el respaldo no las pisa
+                    java.util.Map<String, byte[]> accounts = BackupExclusions.snapshot(new File(mFilesDir));
+
                     // remove old data
                     for (String dataDir : mDataDirs) {
                         FileHelpers.delete(dataDir);
@@ -217,6 +225,8 @@ public class GDriveBackupManager {
                         ZipHelper.unzipToFolder(zipFile, sharedPrefs);
                     }
                     fixFileNames(sharedPrefs);
+                    BackupExclusions.strip(sharedPrefs, null);
+                    BackupExclusions.reapply(new File(mFilesDir), accounts);
 
                     // NOTE: Don't restart the app, just kill. The reboot will broke the files.
                     // To apply settings we need to kill the app

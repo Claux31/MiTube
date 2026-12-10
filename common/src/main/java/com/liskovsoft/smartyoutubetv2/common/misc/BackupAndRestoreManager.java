@@ -199,6 +199,9 @@ public class BackupAndRestoreManager implements MotherActivity.OnPermissions {
             File destination = new File(target, mFilesDir.getName());
             FileHelpers.copy(mFilesDir, destination, null, dir -> Helpers.equalsAny(dir.getName(), Utils.BACKUP_DIRS));
         }
+
+        // Los tokens de cuentas no salen del teléfono
+        BackupExclusions.strip(new File(target, mSharedPrefsDir.getName()), new File(target, mFilesDir.getName()));
     }
 
     private void restoreData(String backupName) {
@@ -214,6 +217,9 @@ public class BackupAndRestoreManager implements MotherActivity.OnPermissions {
             return;
         }
 
+        // Cuentas actuales de este teléfono: el ZIP no las pisa (un respaldo viejo podría traerlas)
+        java.util.Map<String, byte[]> accounts = BackupExclusions.snapshot(mFilesDir);
+
         if (mSharedPrefsDir.isDirectory()) {
             // remove old data
             FileHelpers.delete(mSharedPrefsDir);
@@ -222,6 +228,8 @@ public class BackupAndRestoreManager implements MotherActivity.OnPermissions {
         FileHelpers.copy(sharedPrefsBackupDir, mSharedPrefsDir);
         FileHelpers.copy(filesBackupDir, mFilesDir);
         fixFileNames(mSharedPrefsDir);
+        BackupExclusions.strip(mSharedPrefsDir, null);
+        BackupExclusions.reapply(mFilesDir, accounts);
 
         MessageHelpers.showMessage(mContext, R.string.msg_done);
 

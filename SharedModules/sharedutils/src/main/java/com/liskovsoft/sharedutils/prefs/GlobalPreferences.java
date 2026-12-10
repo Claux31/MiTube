@@ -6,6 +6,7 @@ import android.content.Context;
 import androidx.annotation.Nullable;
 
 import com.liskovsoft.sharedutils.helpers.DateHelper;
+import com.liskovsoft.sharedutils.helpers.SecureStrings;
 
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -87,11 +88,40 @@ final public class GlobalPreferences extends SharedPreferencesBase {
     //}
 
     public String getMediaServiceAccountData() {
-        return getData(MEDIA_SERVICE_ACCOUNT_DATA);
+        return getSecureData(MEDIA_SERVICE_ACCOUNT_DATA);
     }
 
     public void setMediaServiceAccountData(String data) {
-        setData(MEDIA_SERVICE_ACCOUNT_DATA, data);
+        setSecureData(MEDIA_SERVICE_ACCOUNT_DATA, data);
+    }
+
+    /**
+     * Lee un dato cifrado. Si estaba en texto plano (versión antigua) lo reescribe cifrado ya.
+     */
+    private String getSecureData(String key) {
+        String raw = getData(key);
+
+        if (raw != null && !raw.isEmpty() && !SecureStrings.isEncrypted(raw)) {
+            String enc = SecureStrings.encrypt(raw);
+            if (enc != null) { // si falla el cifrado, se deja el plano para no perder la sesión
+                setData(key, enc);
+            }
+            return raw;
+        }
+
+        return SecureStrings.decrypt(raw);
+    }
+
+    private void setSecureData(String key, String data) {
+        if (data == null || data.isEmpty()) {
+            setData(key, data);
+            return;
+        }
+
+        String enc = SecureStrings.encrypt(data);
+        if (enc != null) { // nunca se guarda en plano un dato que debía ir cifrado
+            setData(key, enc);
+        }
     }
 
     //public String getOAuth2AccountData() {
@@ -103,11 +133,11 @@ final public class GlobalPreferences extends SharedPreferencesBase {
     //}
 
     public String getOAuth2AccountData() {
-        return getData(OAUTH2_ACCOUNT_DATA);
+        return getSecureData(OAUTH2_ACCOUNT_DATA);
     }
 
     public void setOAuth2AccountData(String data) {
-        setData(OAUTH2_ACCOUNT_DATA, data);
+        setSecureData(OAUTH2_ACCOUNT_DATA, data);
     }
 
     //public String getMediaServiceData() {
