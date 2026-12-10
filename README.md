@@ -88,7 +88,7 @@ RepMe no tiene servidores propios y el desarrollador no recibe datos tuyos. Qué
 
 ## Apoyá el proyecto
 
-RepMe es gratis. Si te sirve y querés ayudar a que siga creciendo, podés aportar al desarrollo con una donación:
+RepMe es gratis y de codigo abierto. Si te sirve y querés ayudar a que siga creciendo, podés aportar al desarrollo con una donación:
 
 - [Ko-fi](https://ko-fi.com/prototipoimperfecto)
 - [Cafecito](https://cafecito.app/clauxito)
