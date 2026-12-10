@@ -37,6 +37,8 @@ public class UpdateFragment extends Fragment {
     // hasta que Android reemplaza la app. Solo se cierra por error o al volver del instalador sin haber instalado.
     private Dialog mProgressDialog;
     private TextView mProgressText;
+    // Porcentaje grande en el centro del arco; vacío cuando no hay número (verificando, instalando)
+    private TextView mProgressPercent;
     private static final int REQ_INSTALL = 4711;
 
     private final UpdateInstaller.Listener mListener = new UpdateInstaller.Listener() {
@@ -45,9 +47,9 @@ public class UpdateFragment extends Fragment {
             if (mButton != null) {
                 mButton.setText(getString(R.string.mobile_update_downloading, percent));
             }
-            if (mProgressText != null) {
-                // La rueda siempre gira; el porcentaje va solo en el texto
-                mProgressText.setText(getString(R.string.mobile_update_progress, percent));
+            if (mProgressPercent != null) {
+                // El arco siempre gira; el porcentaje va en el centro
+                mProgressPercent.setText(getString(R.string.mobile_update_percent, percent));
             }
         }
 
@@ -146,6 +148,7 @@ public class UpdateFragment extends Fragment {
                     // Ya bajó todo: lo que falta es el cálculo y la verificación
                     if (mButton != null) mButton.setText(R.string.mobile_update_verifying);
                     if (mProgressText != null) mProgressText.setText(R.string.mobile_update_verifying);
+                    if (mProgressPercent != null) mProgressPercent.setText("");
                 } else {
                     mListener.onProgress(percent);
                 }
@@ -246,10 +249,14 @@ public class UpdateFragment extends Fragment {
                 d.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
             }
             mProgressText = d.findViewById(R.id.update_progress_text);
+            mProgressPercent = d.findViewById(R.id.update_progress_percent);
             mProgressDialog = d;
             d.show();
         }
         mProgressText.setText(text);
+        if (!text.equals(getString(R.string.mobile_update_progress_unknown))) {
+            mProgressPercent.setText("");
+        }
     }
 
     private void hideProgress() {
@@ -259,6 +266,7 @@ public class UpdateFragment extends Fragment {
             }
             mProgressDialog = null;
             mProgressText = null;
+            mProgressPercent = null;
         }
     }
 

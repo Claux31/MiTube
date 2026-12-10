@@ -8,20 +8,30 @@
     android:orientation="vertical"
     android:padding="28dp">
 
-    <!-- Siempre indeterminada: gira todo el tiempo; el porcentaje va solo en el texto -->
-    <ProgressBar
-        android:id="@+id/update_progress_ring"
-        style="?android:attr/progressBarStyleLarge"
-        android:layout_width="140dp"
-        android:layout_height="140dp"
-        android:indeterminate="true"
-        android:indeterminateTint="#3EA6FF" />
+    <!-- Arco rojo que gira y se estira siempre; el porcentaje va en el centro (vacío si no hay) -->
+    <FrameLayout
+        android:layout_width="220dp"
+        android:layout_height="220dp">
+
+        <com.liskovsoft.smartyoutubetv2.mobile.UpdateSpinnerView
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <TextView
+            android:id="@+id/update_progress_percent"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:textColor="@color/nav_text"
+            android:textSize="44sp"
+            android:textStyle="bold" />
+    </FrameLayout>
 
     <TextView
         android:id="@+id/update_progress_text"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="20dp"
+        android:layout_marginTop="28dp"
         android:gravity="center"
         android:textColor="@color/nav_text"
         android:textSize="16sp" />
