@@ -1,94 +1,94 @@
 <p align="center">
-  <img src="docs/logo.png" width="96" alt="Logo de RepMe">
+  <img src="docs/logo.png" width="96" alt="RepMe logo">
 </p>
 
 <h1 align="center">RepMe</h1>
 
 <p align="center">
-  Cliente no oficial para ver videos y escuchar música en el teléfono Android.
+  Unofficial client for watching videos and listening to music on your Android phone.
 </p>
 
-> RepMe es un proyecto independiente. **No tiene relación con Google ni con YouTube.**
+> RepMe is an independent project. **It is not affiliated with Google or YouTube.**
 
-## Qué es
+## What it is
 
-RepMe es un fork de [SmartTube](https://github.com/yuliskov/SmartTube) adaptado al teléfono Android. [SmartTube](https://github.com/yuliskov/SmartTube) nació para televisores; aquí la interfaz es táctil y pensada para una mano. El código de la app está en el módulo `smarttubemobile`.
+RepMe is a fork of [SmartTube](https://github.com/yuliskov/SmartTube) adapted for Android phones. [SmartTube](https://github.com/yuliskov/SmartTube) was built for TVs; here the interface is touch-based and designed for one-handed use. The app's code lives in the `smarttubemobile` module.
 
-**RepMe se enfoca sobre todo en la música:** escuchar, repetir y armar lo que suena. El resto de la app (videos, Shorts, suscripciones) se sigue actualizando, pero las novedades principales van a ir por el lado de la música.
+**RepMe focuses mainly on music:** listening, repeating and building what plays next. The rest of the app (videos, Shorts, subscriptions) keeps getting updates, but the main new features will be about music.
 
-## Capturas
+## Screenshots
 
 <p align="center">
-  <img src="docs/capturas/06-musica-inicio.png" width="240" alt="Inicio de Música">
-  <img src="docs/capturas/01-musica.png" width="240" alt="Búsqueda en Música">
-  <img src="docs/capturas/02-reproductor-musica.png" width="240" alt="Reproductor de música">
+  <img src="docs/capturas/06-musica-inicio.png" width="240" alt="Music home">
+  <img src="docs/capturas/01-musica.png" width="240" alt="Music search">
+  <img src="docs/capturas/02-reproductor-musica.png" width="240" alt="Music player">
 </p>
 <p align="center">
-  <img src="docs/capturas/03-inicio.png" width="240" alt="Inicio">
-  <img src="docs/capturas/04-barra-lateral.png" width="240" alt="Menú lateral">
-  <img src="docs/capturas/05-reproductor-video.png" width="240" alt="Reproductor de video">
+  <img src="docs/capturas/03-inicio.png" width="240" alt="Home">
+  <img src="docs/capturas/04-barra-lateral.png" width="240" alt="Side menu">
+  <img src="docs/capturas/05-reproductor-video.png" width="240" alt="Video player">
 </p>
 
-## Funciones principales
+## Main features
 
-- Pantalla principal con búsqueda (sugerencias e historial), pestaña **Tú** y menú lateral con Suscripciones e Historial.
-- Modo **Música** en la barra inferior, con mini reproductor y pestaña «Siguientes».
-- Reproductor que sube y baja dentro de la pantalla principal, con subtítulos, calidad, velocidad y pista de audio.
-- Reproducción en segundo plano, con controles en la notificación y en la pantalla de bloqueo.
-- Shorts y chat en vivo.
-- Inicio de sesión pensado para el móvil y varias cuentas.
-- Pantalla de **Ajustes**: tema claro, oscuro o del sistema; calidad de video y audio; reproducción automática; doble toque para avanzar; estilo de subtítulos; idioma y región; pausar o borrar historiales.
-- Tirar hacia abajo para actualizar.
-- Actualizador propio y verificado (ver más abajo).
+- Home screen with search (suggestions and history), a **You** tab and a side menu with Subscriptions and History.
+- **Music** mode in the bottom bar, with a mini player and an "Up next" tab.
+- A player that slides up and down within the home screen, with subtitles, quality, speed and audio track.
+- Background playback, with controls in the notification and on the lock screen.
+- Shorts and live chat.
+- Mobile-friendly sign-in and multiple accounts.
+- **Settings** screen: light, dark or system theme; video and audio quality; autoplay; double tap to seek; subtitle style; language and region; pause or clear history.
+- Pull down to refresh.
+- Built-in, verified updater (see below).
 
-## Cómo instalar
+## How to install
 
-1. Entra a [Releases](https://github.com/prototipodigitaldev/RepMe/releases) y abre la versión más reciente (hoy, 0.1.9).
-2. Descarga **un solo** APK, según tu teléfono:
-   - `RepMe-ststable-arm64-v8a-release.apk`: para casi todos los teléfonos actuales (procesador de 64 bits). Si no sabes cuál elegir, prueba este primero.
-   - `RepMe-ststable-armeabi-v7a-release.apk`: para teléfonos más viejos o de 32 bits.
-3. Abre el archivo descargado. Android te pedirá permitir instalar apps de ese origen (por ejemplo, de tu navegador o de «Archivos»): activa el permiso solo para ese caso.
-4. Confirma la instalación.
+1. Go to [Releases](https://github.com/prototipodigitaldev/RepMe/releases) and open the latest version (currently 0.1.9).
+2. Download **only one** APK, depending on your phone:
+   - `RepMe-ststable-arm64-v8a-release.apk`: for almost all current phones (64-bit processor). If you're not sure which one to pick, try this one first.
+   - `RepMe-ststable-armeabi-v7a-release.apk`: for older or 32-bit phones.
+3. Open the downloaded file. Android will ask you to allow installing apps from that source (for example, from your browser or from "Files"): enable the permission for that case only.
+4. Confirm the installation.
 
-Si el teléfono dice que no puede instalar el APK, prueba con el otro.
+If your phone says it can't install the APK, try the other one.
 
-## Cómo funciona el actualizador
+## How the updater works
 
-La app busca versiones nuevas sola. Tú decides si instalas.
+The app checks for new versions on its own. You decide whether to install them.
 
-- **Qué consulta:** solo la última release de este repositorio en GitHub, y el archivo `update.json` que trae.
-- **Cuándo:** como mucho cada 12 horas, al abrir la app. También puedes pulsar «Buscar actualizaciones» en Ajustes.
-- **Qué exige para ofrecerte la versión:** que sea mayor que la instalada, que VirusTotal la marque limpia (0 maliciosos y 0 sospechosos) y que haya un APK para el procesador de tu teléfono con su sha256.
-- **Dominios permitidos:** solo `https` hacia `github.com`, `api.github.com`, `objects.githubusercontent.com` y `release-assets.githubusercontent.com`. Cada redirección se revisa; si alguna sale de esa lista, se corta (máximo 5).
-- **Al tocar «Actualizar»:** descarga el APK y comprueba su sha256 contra `update.json`. Luego verifica que sea la app RepMe, que su versión sea mayor y que esté firmada con el certificado fijado en la app (SHA-256 `07ce3d20…dfdf4e8`). Solo después se lo pasa al instalador de Android, que te pide confirmar.
-- Si algo falla o no cuadra, no se instala nada.
+- **What it checks:** only the latest release of this GitHub repository, and the `update.json` file it includes.
+- **When:** at most every 12 hours, when you open the app. You can also tap "Check for updates" in Settings.
+- **What it requires before offering you a version:** it must be newer than the installed one, VirusTotal must report it clean (0 malicious and 0 suspicious), and there must be an APK for your phone's processor with its sha256.
+- **Allowed domains:** only `https` to `github.com`, `api.github.com`, `objects.githubusercontent.com` and `release-assets.githubusercontent.com`. Every redirect is checked; if one leaves that list, the download stops (5 redirects at most).
+- **When you tap "Update":** it downloads the APK and checks its sha256 against `update.json`. Then it verifies that it is the RepMe app, that its version is newer, and that it is signed with the certificate pinned in the app (SHA-256 `07ce3d20…dfdf4e8`). Only then does it hand it to the Android installer, which asks you to confirm.
+- If anything fails or doesn't match, nothing is installed.
 
 ## VirusTotal
 
-El script `scripts/publicar-release.ps1` sube cada APK a [VirusTotal](https://www.virustotal.com) antes de publicar. Si algún motor lo marca como malicioso o sospechoso, la release no se publica. Cuando sale limpia, las notas de la release traen el resultado y un enlace por cada APK.
+The `scripts/publicar-release.ps1` script uploads every APK to [VirusTotal](https://www.virustotal.com) before publishing. If any engine flags it as malicious or suspicious, the release is not published. When it comes back clean, the release notes include the result and a link for each APK.
 
-Para comprobarlo tú mismo:
+To check it yourself:
 
-- Calcula el sha256 del APK descargado (en Windows: `Get-FileHash archivo.apk -Algorithm SHA256`).
-- Pégalo en el buscador de virustotal.com, o abre `https://www.virustotal.com/gui/file/<sha256>`. También puedes subir el APK desde la pestaña «File».
-- El sha256 debe coincidir con el de `update.json`, que va adjunto en la release.
+- Compute the sha256 of the downloaded APK (on Windows: `Get-FileHash file.apk -Algorithm SHA256`).
+- Paste it into the search box on virustotal.com, or open `https://www.virustotal.com/gui/file/<sha256>`. You can also upload the APK from the "File" tab.
+- The sha256 must match the one in `update.json`, which is attached to the release.
 
-## Privacidad
+## Privacy
 
-RepMe no tiene servidores propios y el desarrollador no recibe datos tuyos. Qué se guarda en el teléfono, a qué servicios se conecta la app y para qué sirve cada permiso está en la [política de privacidad](PRIVACY.md).
+RepMe has no servers of its own and the developer receives no data from you. What is stored on your phone, which services the app connects to and what each permission is for are explained in the [privacy policy](PRIVACY.md).
 
-## Licencia
+## License
 
 [MIT](LICENSE). Copyright (c) 2020-present yuliskov.
 
-## Créditos
+## Credits
 
-- [SmartTube](https://github.com/yuliskov/SmartTube), de yuliskov y sus colaboradores: la base de todo este proyecto.
-- [ExoPlayer](https://github.com/google/ExoPlayer) para la reproducción, [Glide](https://github.com/bumptech/glide) para las miniaturas, [RxJava](https://github.com/ReactiveX/RxJava) y las bibliotecas AndroidX.
+- [SmartTube](https://github.com/yuliskov/SmartTube), by yuliskov and contributors: the foundation of this whole project.
+- [ExoPlayer](https://github.com/google/ExoPlayer) for playback, [Glide](https://github.com/bumptech/glide) for thumbnails, [RxJava](https://github.com/ReactiveX/RxJava) and the AndroidX libraries.
 
-## Apoyá el proyecto
+## Support the project
 
-RepMe es gratis y de codigo abierto. Si te sirve y querés ayudar a que siga creciendo, podés aportar al desarrollo con una donación:
+RepMe is free and open source. If you find it useful and want to help it keep growing, you can support its development with a donation:
 
 - [Ko-fi](https://ko-fi.com/prototipoimperfecto)
 - [Cafecito](https://cafecito.app/clauxito)
