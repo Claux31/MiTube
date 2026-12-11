@@ -1,64 +1,64 @@
-# Política de privacidad de RepMe
+# RepMe Privacy Policy
 
-**Vigente desde:** 2026-12-09
+**Effective date:** 2026-12-11
 
-## Resumen
+## Summary
 
-- RepMe **no tiene servidores propios**. El desarrollador no recibe ningún dato tuyo.
-- Tu cuenta, tu historial y tus ajustes se guardan **solo en tu teléfono**.
-- La app habla directamente con YouTube/Google para mostrarte videos, con GitHub para buscar actualizaciones y con dos servicios comunitarios (SponsorBlock y Return YouTube Dislike) a los que solo les manda el ID del video.
-- No hay analíticas, ni informes de fallos, ni publicidad.
+- RepMe **has no servers of its own**. The developer does not receive any of your data.
+- Your account, your history and your settings are stored **only on your phone**.
+- The app talks directly to YouTube/Google to show you videos, to GitHub to check for updates, and to two community services (SponsorBlock and Return YouTube Dislike), which only receive the video ID.
+- There are no analytics, no crash reports and no ads.
 
-## Qué se guarda en tu teléfono
+## What is stored on your phone
 
-- **Tu sesión de YouTube** (si inicias sesión): las claves de acceso que entrega Google. Se guardan en un archivo dentro del almacenamiento privado de la app (otras apps no pueden leerlo, pero RepMe no le agrega un cifrado propio) y nunca se envían al desarrollador. Inicias sesión en la página oficial de Google; RepMe no ve tu contraseña.
-- **Historial de búsqueda y de reproducción**, suscripciones y listas que la app usa para funcionar.
-- **Tus ajustes** (idioma, región, reproducción automática, etc.) y algunas cachés (por ejemplo, avatares de canales).
+- **Your YouTube session** (if you sign in): the access keys issued by Google. They are stored in the app's private storage, encrypted (AES-256-GCM) with a key kept in your phone's Android Keystore, and are never sent to the developer. You sign in on Google's official page; RepMe never sees your password.
+- **Search and watch history**, subscriptions and lists the app needs in order to work.
+- **Your settings** (language, region, autoplay, etc.) and some caches (for example, channel avatars).
 
-**Cómo borrarlo:**
-- Historial de búsqueda: Ajustes de RepMe, "Borrar historial de búsqueda". También puedes desactivar que se guarde.
-- Cerrar sesión: quita la cuenta desde el selector de cuentas de la app.
-- Todo: en Android, Ajustes, Aplicaciones, RepMe, Almacenamiento, "Borrar datos". Desinstalar la app también lo elimina.
+**How to delete it:**
+- Search history: RepMe Settings, "Clear search history". You can also turn off saving it.
+- Sign out: remove the account from the app's account picker.
+- Everything: in Android, Settings, Apps, RepMe, Storage, "Clear data". Uninstalling the app also deletes it.
 
-**Copias de seguridad de Android:** la app permite la copia de seguridad automática de Android (`allowBackup`). Si tienes activada la copia en Google Drive en tu teléfono, Android puede incluir los datos de la app. Eso lo gestiona Google, no RepMe. Puedes desactivarla en los ajustes de Android.
+**Android backups:** the app turns off Android's automatic backup (`allowBackup="false"`), so Android does not copy the app's data to Google Drive, even if backup is turned on on your phone. Your session stays on this phone only.
 
-## Servicios a los que se conecta
+## Services it connects to
 
-- **YouTube / Google** (youtube.com, googlevideo.com, i.ytimg.com y servidores de Google): para videos, búsquedas, miniaturas e inicio de sesión. Google puede recibir tu dirección IP y lo que veas, como en cualquier cliente de YouTube. [Política de privacidad de Google](https://policies.google.com/privacy)
-- **GitHub** (api.github.com y github.com): para saber si hay una versión nueva y descargarla desde `prototipodigitaldev/RepMe`. No se envían datos de tu cuenta. [Política de privacidad de GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement)
-- **Servicios comunitarios de terceros** heredados de SmartTube. La app les envía **el ID del video** que estás viendo (nunca tu cuenta):
-  - [SponsorBlock](https://sponsor.ajay.app) (sponsor.ajay.app): para saltar patrocinios y otros segmentos. **Activado de fábrica.**
-  - [Return YouTube Dislike](https://returnyoutubedislike.com) (returnyoutubedislikeapi.com): para mostrar una estimación de los "no me gusta". **Activado de fábrica.**
-  - DeArrow (sponsor.ajay.app): títulos y miniaturas alternativos. **Desactivado de fábrica**; solo se usa si lo activas.
+- **YouTube / Google** (youtube.com, googlevideo.com, i.ytimg.com and Google servers): for videos, searches, thumbnails and sign-in. Google may receive your IP address and what you watch, as with any YouTube client. [Google Privacy Policy](https://policies.google.com/privacy)
+- **GitHub** (api.github.com and github.com): to find out whether there is a new version and download it from `prototipodigitaldev/RepMe`. No account data is sent. [GitHub Privacy Statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement)
+- **Third-party community services** inherited from SmartTube. The app sends them **the ID of the video** you are watching (never your account):
+  - [SponsorBlock](https://sponsor.ajay.app) (sponsor.ajay.app): to skip sponsors and other segments. **On by default.**
+  - [Return YouTube Dislike](https://returnyoutubedislike.com) (returnyoutubedislikeapi.com): to show an estimate of the dislikes. **On by default.**
+  - DeArrow (sponsor.ajay.app): alternative titles and thumbnails. **Off by default**; only used if you turn it on.
 
-  Cada servicio tiene su propia política. Pueden ver tu dirección IP.
-- **Código QR para compartir:** si generas un código QR de un video, la dirección del video se envía a api.qrserver.com para dibujar el código.
-- RepMe no se conecta a VirusTotal: solo lee el resultado del análisis que viene dentro de la release de GitHub.
+  Each service has its own policy. They can see your IP address.
+- **QR code for sharing:** if you generate a QR code for a video, the video's address is sent to api.qrserver.com to draw the code.
+- RepMe does not connect to VirusTotal: it only reads the scan result included in the GitHub release.
 
-## Permisos
+## Permissions
 
-- **Internet** y **estado de la red**: para conectarse a los servicios anteriores.
-- **Notificaciones**: para el control de reproducción y los avisos de actualización.
-- **Servicio en primer plano (reproducción) y mantener activo**: para que el audio siga con la pantalla apagada.
-- **Instalar paquetes**: para instalar la actualización de RepMe que tú aceptes. Android te pide confirmar.
-- **Multidifusión Wi-Fi**: para el control remoto desde otros dispositivos de tu red local.
-- **Almacenamiento, mostrar sobre otras apps y Bluetooth**: los declara el código compartido de SmartTube. RepMe móvil no los usa para recopilar datos y Android no los activa sin tu acción.
+- **Internet** and **network state**: to connect to the services above.
+- **Notifications**: for playback controls and update notices.
+- **Foreground service (playback) and wake lock**: so audio keeps playing with the screen off.
+- **Install packages**: to install the RepMe update you accept. Android asks you to confirm.
+- **Wi-Fi multicast**: for remote control from other devices on your local network.
+- **Storage, display over other apps and Bluetooth**: declared by SmartTube's shared code. RepMe mobile does not use them to collect data, and Android does not grant them without your action.
 
-## Lo que RepMe no hace
+## What RepMe does not do
 
-- No usa analíticas ni Firebase/Crashlytics en la versión móvil.
-- No muestra publicidad propia ni de terceros.
-- No vende ni comparte tus datos; el desarrollador no los recibe.
-- No lee tus contactos, ubicación, cámara ni micrófono.
+- It does not use analytics or Firebase/Crashlytics in the mobile version.
+- It does not show its own or third-party ads.
+- It does not sell or share your data; the developer does not receive it.
+- It does not read your contacts, location, camera or microphone.
 
-## Niños
+## Children
 
-RepMe no está dirigida a menores de 13 años ni recoge datos de nadie. El contenido y la edad mínima dependen de YouTube y Google.
+RepMe is not directed at children under 13 and does not collect anyone's data. Content and minimum age are governed by YouTube and Google.
 
-## Cambios y contacto
+## Changes and contact
 
-Si esta política cambia, se actualizará la fecha de arriba. Para preguntas, abre un Issue: https://github.com/prototipodigitaldev/RepMe/issues
+If this policy changes, the date above will be updated. For questions, open an Issue: https://github.com/prototipodigitaldev/RepMe/issues
 
-## Aviso
+## Notice
 
-RepMe es un cliente **no oficial**, sin relación con Google ni YouTube, basado en [SmartTube](https://github.com/yuliskov/SmartTube). YouTube es marca de Google LLC.
+RepMe is an **unofficial** client, not affiliated with Google or YouTube, based on [SmartTube](https://github.com/yuliskov/SmartTube). YouTube is a trademark of Google LLC.
